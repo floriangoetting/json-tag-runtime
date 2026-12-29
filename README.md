@@ -1,12 +1,24 @@
 # JSON Tag Runtime
 
-A small library that sends JSON tracking events from browsers and Node.js to any
-endpoint. It handles event IDs, timestamps, page context, batching, retries and
-compression. Your event schema and consent decisions stay in your application.
+A small library that sends JSON tracking events from browsers and Node.js to any HTTP
+endpoint or to server-side Google Tag Manager. It handles event IDs, timestamps, page
+context, batching, retries and compression. Your event schema and consent decisions stay
+in your application.
 
-It is made for websites, web apps and backends without a client-side Google Tag
-Manager container. If you use one, use the
-[JSON Tag](https://github.com/floriangoetting/json-tag) template instead.
+**Sources** (where you add the library)
+
+- Browser: websites and web apps. Sending is built in, you only set the `endpoint`.
+- Node.js: backends. You pass a [function that sends the events](#nodejs), for example with
+  `fetch` or into a queue.
+
+**Destinations** (where the events go)
+
+- Any HTTP endpoint that accepts JSON, such as your own API
+- Server-side Google Tag Manager with [JSON Client](#send-to-json-client-server-side-gtm).
+  The browser build has a ready-made format for it.
+
+It is not made for client-side Google Tag Manager. To send events from a web container, use
+the [JSON Tag](https://github.com/floriangoetting/json-tag) template instead.
 
 ## Quick start
 

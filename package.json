@@ -1,7 +1,7 @@
 {
   "name": "json-tag-runtime",
   "version": "0.3.0",
-  "description": "Transport-neutral JSON event runtime for browsers and Node.js",
+  "description": "Send JSON tracking events from browsers and Node.js to any endpoint or to server-side Google Tag Manager.",
   "type": "module",
   "license": "Apache-2.0",
   "sideEffects": false,
