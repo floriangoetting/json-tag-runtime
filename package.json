@@ -42,8 +42,7 @@
     "check": "npm test && npm pack --dry-run --cache .npm-cache",
     "build:cdn": "npm run build:iife && npm run build:inline && node scripts/export-cdn.mjs",
     "check:release": "node scripts/check-release.mjs",
-    "build:inline": "node scripts/build-inline.mjs",
-    "export:dda": "npm run build:cdn && node scripts/export-dda.mjs"
+    "build:inline": "node scripts/build-inline.mjs"
   },
   "devDependencies": {
     "@babel/core": "8.0.1",
