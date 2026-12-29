@@ -1,10 +1,57 @@
 # JSON Tag Runtime
 
 Transport-neutral runtime for producing JSON tracking events in browsers and
-Node.js. The runtime is the shared implementation behind standalone JSON Tag
-integrations and, later, the client-side Google Tag Manager template.
+Node.js. It is an independent project for websites, web apps and backends that send
+events without a client-side Google Tag Manager container.
 
-Version `v0.2.0` adds optional browser device and session IDs with consent-controlled storage. Use exact release tags for CDN integrations.
+If you use client-side Google Tag Manager, use the
+[JSON Tag](https://github.com/floriangoetting/json-tag) template instead. Both can send
+to JSON Client, but they are developed separately and share no code.
+
+Version `v0.3.0` adds a payload format for JSON Client in server-side Google Tag
+Manager. Use exact release tags for CDN integrations.
+
+## Using it with JSON Client (server-side GTM)
+
+The runtime can send events directly to
+[JSON Client](https://github.com/floriangoetting/json-client) in server-side Google Tag
+Manager, without a client-side GTM container on the page.
+
+```js
+import { createJsonTag } from 'json-tag-runtime/browser';
+
+const jsonTag = createJsonTag({
+  endpoint: '/sst/measure', // path to the Request Path of your JSON Client
+  format: 'json_client',
+  compression: true,
+});
+
+await jsonTag.send({
+  event: { name: 'create_link' },
+  channel: 'email',
+});
+```
+
+`format: 'json_client'` keeps the event as it is and adds what server-side GTM needs:
+
+- `event_name` from `event.name`, so triggers and tags see the event name.
+- `timestamp` in milliseconds from `event.occurred_at`. Without it, JSON Client uses
+  the time of receipt, which is late for batched or retried events.
+- With `compression: true`, base64 to `<endpoint>/ba` whenever gzip cannot be used:
+  in Safari, without `CompressionStream`, and with `sendBeacon` or `fetchKeepalive`.
+
+An `event_name` or `timestamp` you pass yourself is kept. All other fields are
+available in server-side GTM under their own path, for example `channel` or `page.url`.
+`event.id` stays the same when a request is retried, so tags can use it for deduplication.
+
+Things to set up:
+
+- **Origin:** JSON Client must allow the origin of your page. Serving server-side GTM
+  on the same origin also avoids CORS.
+- **IDs:** let JSON Client manage device and session cookies and leave the runtime's
+  `identity` option disabled. To supply your own IDs, pass `client_id` and `session_id`.
+- **Consent:** decide in your application whether an event may be sent. If JSON Client
+  checks a consent path for its cookies, include that field in every event.
 
 ## Scope
 
@@ -73,20 +120,19 @@ The generated `cdn/browser.iife.min.js` is the minified standalone browser runti
 The readable `cdn/browser.iife.js` remains available for debugging.
 `cdn/browser.iife.es5.min.js` provides ES5 syntax for inline Web GTM. All three files
 are generated from the same source and verified against fresh builds. The runtime uses
-`JsonTagRuntime.createJsonTag(...)` without an import statement and contains no
-legacy GTM adapter. Host this file on your website, load it through jsDelivr,
+`JsonTagRuntime.createJsonTag(...)` without an import statement. Host this file on your website, load it through jsDelivr,
 or include its contents before initialization in a JavaScript action.
 Adobe Launch / Tags uses Core → Custom Code → JavaScript without `<script>`
 tags. A Web GTM Custom HTML tag uses script tags; for inline Web GTM code,
 use the ready-made `browser.iife.es5.min.js` build. No manual transpilation is needed.
 Loading the external script uses the regular browser build. The ES5 variant adapts
 syntax for the tag editor; it still requires modern browser APIs such as Promise,
-fetch, Set and crypto.randomUUID. It does not add the legacy GTM adapter.
+fetch, Set and crypto.randomUUID.
 
 After the artifact commit and its release tag have been pushed to this public repository, its URL is:
 
 ```text
-https://cdn.jsdelivr.net/gh/floriangoetting/json-tag-runtime@v0.2.0/cdn/browser.iife.min.js
+https://cdn.jsdelivr.net/gh/floriangoetting/json-tag-runtime@v0.3.0/cdn/browser.iife.min.js
 ```
 
 Use the exact published release tag. GitHub files are served by jsDelivr without an npm
@@ -100,14 +146,14 @@ Use Node.js 24 for the build toolchain, matching CI. To prepare an updated artif
 npm ci
 npm run build:cdn
 npm run check
-npm run check:release -- v0.2.0
+npm run check:release -- v0.3.0
 git diff --check
 ```
 
 Review and commit the source changes and all generated files under `cdn/`
 together. For a new version, update `package.json` and the lockfile before building.
 After approval to publish, create an annotated tag matching the package version
-(`v0.2.0` for this update), then push the commit and that tag. Retrieve the release URL
+(`v0.3.0` for this update), then push the commit and that tag. Retrieve the release URL
 and compare the response with the committed file before updating consumer defaults.
 A GitHub Release can reference the same tag; a release attachment alone is not
 served through the `/gh/` file URL. The CI
@@ -115,10 +161,10 @@ check rebuilds the runtime and rejects an artifact that differs from that build.
 Do not edit either generated file under `cdn/` manually. `dist/` remains ignored; these
 explicit browser artifacts are versioned for GitHub CDN distribution.
 
-### Optional browser identity (v0.2.0)
+### Optional browser identity (since v0.2.0)
 
-Browser identity is opt-in and disabled for existing integrations. Core, Node.js
-and legacy GTM adapters do not change. Enable it for standalone browser tracking:
+Browser identity is opt-in and disabled for existing integrations. Core and
+Node.js do not change. Enable it for standalone browser tracking:
 
 ```js
 const jsonTag = JsonTagRuntime.createJsonTag({
@@ -207,23 +253,7 @@ The backend must derive that context from its trusted HTTP request, not from eve
 JSON. See DDA's ingestion contract for the validated header format. Skin2Go keeps
 all browser requests on its own backend and lets DDA own this derivation.
 
-### Existing JSON Tag GTM installations
-
-The compatibility builds `dist/jsonTagSendData.js` and
-`dist/jsonTagSendData-min.js` keep the existing global
-`jsonTagSendData(...)` function, positional arguments, payload shape, browser
-context fields, compression/base64 behavior, and Data Layer response callback.
-Internally they use the new runtime Core for batching and retry handling.
-
-The generated files are vendored into the existing `json-tag` GTM template
-repository without changing the template API:
-
-```bash
-npm run build
-npm run sync:json-tag -- /path/to/json-tag
-```
-
-Do not edit the generated compatibility files in the GTM repository directly.
+### Exporting ESM builds
 
 Until the package is published, the Browser and Node.js ESM builds can be
 exported reproducibly to arbitrary consumer paths:

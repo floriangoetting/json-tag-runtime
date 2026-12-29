@@ -3,10 +3,16 @@ import type {
   TransportPayload,
   TransportResult,
 } from '../core/index.js';
+import { base64EncodeUtf8, isCompressionStreamSafe } from './encoding.js';
 
 export type BrowserTransportName = 'fetch' | 'fetchKeepalive' | 'sendBeacon';
 
 export interface BrowserHttpTransportOptions {
+  /**
+   * With `compression`, sends base64 to `<endpoint>/ba` whenever gzip cannot be used.
+   * The receiver has to support this path, as JSON Client does.
+   */
+  base64_fallback?: boolean;
   compression?: boolean;
   credentials?: RequestCredentials;
   endpoint: string;
@@ -62,6 +68,11 @@ export function createBrowserHttpTransport(
   return {
     async send(payload: TransportPayload): Promise<TransportResult> {
       const json = JSON.stringify(payload);
+      const useBase64 = options.compression === true
+        && options.base64_fallback === true
+        && !(sendMethod === 'fetch' && isCompressionStreamSafe());
+      const endpoint = useBase64 ? `${options.endpoint}/ba` : options.endpoint;
+      const encoded = useBase64 ? base64EncodeUtf8(json) : json;
 
       if (
         sendMethod === 'sendBeacon'
@@ -69,8 +80,8 @@ export function createBrowserHttpTransport(
         && typeof navigator.sendBeacon === 'function'
       ) {
         const accepted = navigator.sendBeacon(
-          options.endpoint,
-          new Blob([json], { type: 'application/json' }),
+          endpoint,
+          useBase64 ? encoded : new Blob([json], { type: 'application/json' }),
         );
         return { accepted, retryable: !accepted };
       }
@@ -81,9 +92,9 @@ export function createBrowserHttpTransport(
 
       const headers = new Headers(options.headers);
       headers.set('Content-Type', 'application/json');
-      let body: BodyInit = json;
+      let body: BodyInit = encoded;
 
-      if (options.compression && sendMethod === 'fetch') {
+      if (options.compression && !useBase64 && sendMethod === 'fetch') {
         const compressed = await gzipBody(json);
         if (compressed) {
           body = compressed;
@@ -92,7 +103,7 @@ export function createBrowserHttpTransport(
       }
 
       try {
-        const response = await fetchImplementation(options.endpoint, {
+        const response = await fetchImplementation(endpoint, {
           body,
           credentials: options.credentials ?? 'include',
           headers,
