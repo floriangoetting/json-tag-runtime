@@ -12,9 +12,8 @@ Vor dem Abschluss von Änderungen immer ausführen:
 npm run check
 ```
 
-Solange die Runtime noch nicht veröffentlicht ist, können die ESM-Builds für
-Browser und Node.js reproduzierbar in beliebige Consumer-Pfade exportiert
-werden:
+Consumer installieren das npm-Paket `json-tag-runtime`. Ohne npm können die ESM-Builds
+für Browser und Node.js in beliebige Consumer-Pfade exportiert werden:
 
 ```bash
 npm run export:esm -- /path/to/browser.js /path/to/node.js
@@ -24,6 +23,5 @@ In Consumer-Repositories sind diese beiden Dateien reine Build-Artefakte und
 dürfen nicht unabhängig weiterentwickelt werden. Runtime und Consumer behalten
 getrennte Git-Historien.
 
-Der Paket- und Repository-Name `json-tag-runtime` ist bis zur ersten
-Veröffentlichung ein Arbeitsname. Kein npm-Publish, GitHub-Repository, Push
-oder Release ohne ausdrückliche Freigabe ausführen.
+Ein Tag `v<version>` veröffentlicht das Paket über `.github/workflows/publish.yml` auf npm.
+Kein npm-Publish, Push, Tag oder Release ohne ausdrückliche Freigabe ausführen.

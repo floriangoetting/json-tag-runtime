@@ -25,25 +25,21 @@ the [JSON Tag](https://github.com/floriangoetting/json-tag) template instead.
 **In a website:** you only need one file and no build step. Load it from the jsDelivr CDN:
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/floriangoetting/json-tag-runtime@v0.3.0/cdn/browser.iife.min.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/floriangoetting/json-tag-runtime@v0.3.1/cdn/browser.iife.min.js"></script>
 ```
 
 Or host it yourself, which avoids a request to a third party:
-[download the file](https://cdn.jsdelivr.net/gh/floriangoetting/json-tag-runtime@v0.3.0/cdn/browser.iife.min.js),
+[download the file](https://cdn.jsdelivr.net/gh/floriangoetting/json-tag-runtime@v0.3.1/cdn/browser.iife.min.js),
 put it next to your other scripts and change the `src`. Always use an exact version.
 
-**In a project with a bundler (Vite, webpack …) or in Node.js:** the package is not on npm
-yet. Export the ES modules into your project and import them from there:
+**In a project with a bundler (Vite, webpack …) or in Node.js:** install the package from npm:
 
 ```bash
-git clone --branch v0.3.0 https://github.com/floriangoetting/json-tag-runtime.git
-cd json-tag-runtime
-npm ci
-npm run export:esm -- /path/to/browser.js /path/to/node.js
+npm install json-tag-runtime
 ```
 
 ```js
-import { createJsonTag } from './path/to/browser.js';
+import { createJsonTag } from 'json-tag-runtime/browser'; // or 'json-tag-runtime/node'
 ```
 
 ## Quick start
@@ -189,9 +185,9 @@ npm run build:cdn # rebuild cdn/ after changes in src/ and commit it
 npm run check     # build and test
 ```
 
-To release, raise the version in `package.json` and the lockfile, rebuild `cdn/`, run
-`npm run check:release -- v<version>` and push a tag with that name. Never move a
-published tag.
+To release, raise the version in `package.json`, the lockfile and the links in this README,
+rebuild `cdn/`, run `npm run check:release -- v<version>` and push a tag with that name. The
+tag publishes the package to npm. Never move a published tag.
 
 ## License
 
