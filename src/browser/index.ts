@@ -1,5 +1,6 @@
 import {
   createJsonTagCore,
+  JsonTagConfigurationError,
   type BatchOptions,
   type JsonTag,
   type JsonTagErrorContext,
@@ -10,21 +11,26 @@ import {
 } from '../core/index.js';
 import { createBrowserIdentity, type BrowserIdentityOptions } from './identity.js';
 import { withBrowserContext } from './context.js';
+import { withJsonClientFormat } from './json-client.js';
 import {
   createBrowserHttpTransport,
   type BrowserHttpTransportOptions,
   type BrowserTransportName,
 } from './transport.js';
 
+/** `json_client` adds the fields that JSON Client expects in server-side GTM. */
+export type BrowserPayloadFormat = 'default' | 'json_client';
+
 export interface BrowserJsonTagOptions extends Omit<
   BrowserHttpTransportOptions,
-  'endpoint' | 'transport'
+  'base64_fallback' | 'endpoint' | 'transport'
 > {
   identity?: BrowserIdentityOptions;
   batch?: BatchOptions;
   browser_context?: boolean;
   clean_payload?: boolean;
   endpoint?: string;
+  format?: BrowserPayloadFormat;
   id_factory?: () => string;
   now?: () => Date;
   on_error?: (error: unknown, context: JsonTagErrorContext) => void;
@@ -40,9 +46,19 @@ function browserId(): string {
   return globalThis.crypto.randomUUID();
 }
 
-function resolveTransport(options: BrowserJsonTagOptions): JsonTagTransport | JsonTagTransportFunction {
+function resolveTransport(options: BrowserJsonTagOptions): JsonTagTransport {
+  const format = options.format ?? 'default';
+  if (format !== 'default' && format !== 'json_client') {
+    throw new JsonTagConfigurationError("format must be 'default' or 'json_client'");
+  }
+
+  const transport = createTransport(options);
+  return format === 'json_client' ? withJsonClientFormat(transport) : transport;
+}
+
+function createTransport(options: BrowserJsonTagOptions): JsonTagTransport {
   if (typeof options.transport === 'function') {
-    return options.transport;
+    return { send: options.transport };
   }
 
   if (options.transport && typeof options.transport === 'object') {
@@ -50,6 +66,7 @@ function resolveTransport(options: BrowserJsonTagOptions): JsonTagTransport | Js
   }
 
   const transportOptions: BrowserHttpTransportOptions = {
+    base64_fallback: options.format === 'json_client',
     endpoint: options.endpoint ?? '/api/client-events',
   };
   if (options.compression !== undefined) transportOptions.compression = options.compression;

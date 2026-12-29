@@ -528,6 +528,39 @@ var JsonTagRuntime = (() => {
     };
   }
 
+  // src/browser/json-client.ts
+  function toJsonClientEvent(event) {
+    return {
+      ...event,
+      event_name: event.event_name ?? event.event.name,
+      timestamp: event.timestamp ?? Date.parse(event.event.occurred_at)
+    };
+  }
+  function withJsonClientFormat(transport) {
+    return {
+      send(payload, context) {
+        return transport.send(
+          Array.isArray(payload) ? payload.map(toJsonClientEvent) : toJsonClientEvent(payload),
+          context
+        );
+      }
+    };
+  }
+
+  // src/browser/encoding.ts
+  function isCompressionStreamSafe() {
+    const userAgent = globalThis.navigator?.userAgent ?? "";
+    const webKit = /AppleWebKit/i.test(userAgent) && !/Chrome|OPR|Edge|SamsungBrowser|Android/i.test(userAgent);
+    return !webKit && typeof globalThis.CompressionStream === "function";
+  }
+  function base64EncodeUtf8(value) {
+    let binary = "";
+    new TextEncoder().encode(value).forEach((byte) => {
+      binary += String.fromCharCode(byte);
+    });
+    return btoa(binary);
+  }
+
   // src/browser/transport.ts
   function responseResult(status, response) {
     return {
@@ -565,10 +598,13 @@ var JsonTagRuntime = (() => {
     return {
       async send(payload) {
         const json = JSON.stringify(payload);
+        const useBase64 = options.compression === true && options.base64_fallback === true && !(sendMethod === "fetch" && isCompressionStreamSafe());
+        const endpoint = useBase64 ? `${options.endpoint}/ba` : options.endpoint;
+        const encoded = useBase64 ? base64EncodeUtf8(json) : json;
         if (sendMethod === "sendBeacon" && typeof navigator !== "undefined" && typeof navigator.sendBeacon === "function") {
           const accepted = navigator.sendBeacon(
-            options.endpoint,
-            new Blob([json], { type: "application/json" })
+            endpoint,
+            useBase64 ? encoded : new Blob([json], { type: "application/json" })
           );
           return { accepted, retryable: !accepted };
         }
@@ -577,8 +613,8 @@ var JsonTagRuntime = (() => {
         }
         const headers = new Headers(options.headers);
         headers.set("Content-Type", "application/json");
-        let body = json;
-        if (options.compression && sendMethod === "fetch") {
+        let body = encoded;
+        if (options.compression && !useBase64 && sendMethod === "fetch") {
           const compressed = await gzipBody(json);
           if (compressed) {
             body = compressed;
@@ -586,7 +622,7 @@ var JsonTagRuntime = (() => {
           }
         }
         try {
-          const response = await fetchImplementation(options.endpoint, {
+          const response = await fetchImplementation(endpoint, {
             body,
             credentials: options.credentials ?? "include",
             headers,
@@ -609,13 +645,22 @@ var JsonTagRuntime = (() => {
     return globalThis.crypto.randomUUID();
   }
   function resolveTransport(options) {
+    const format = options.format ?? "default";
+    if (format !== "default" && format !== "json_client") {
+      throw new JsonTagConfigurationError("format must be 'default' or 'json_client'");
+    }
+    const transport = createTransport(options);
+    return format === "json_client" ? withJsonClientFormat(transport) : transport;
+  }
+  function createTransport(options) {
     if (typeof options.transport === "function") {
-      return options.transport;
+      return { send: options.transport };
     }
     if (options.transport && typeof options.transport === "object") {
       return options.transport;
     }
     const transportOptions = {
+      base64_fallback: options.format === "json_client",
       endpoint: options.endpoint ?? "/api/client-events"
     };
     if (options.compression !== void 0) transportOptions.compression = options.compression;

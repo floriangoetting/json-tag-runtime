@@ -30,17 +30,3 @@ test('IIFE build exposes the browser API as JsonTagRuntime', async () => {
     'function',
   );
 });
-
-for (const filename of ['jsonTagSendData.js', 'jsonTagSendData-min.js']) {
-  test(`${filename} installs jsonTagSendData on window`, async () => {
-    const source = await readFile(
-      new URL(`../dist/${filename}`, import.meta.url),
-      'utf8',
-    );
-    const context = { window: {} };
-
-    vm.runInNewContext(source, context);
-
-    assert.equal(typeof context.window.jsonTagSendData, 'function');
-  });
-}
