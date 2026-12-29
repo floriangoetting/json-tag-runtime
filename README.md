@@ -20,12 +20,38 @@ in your application.
 It is not made for client-side Google Tag Manager. To send events from a web container, use
 the [JSON Tag](https://github.com/floriangoetting/json-tag) template instead.
 
-## Quick start
+## Installation
 
-Load the script from jsDelivr, or download it and host it yourself:
+**In a website:** you only need one file and no build step. Load it from the jsDelivr CDN:
 
 ```html
 <script src="https://cdn.jsdelivr.net/gh/floriangoetting/json-tag-runtime@v0.3.0/cdn/browser.iife.min.js"></script>
+```
+
+Or host it yourself, which avoids a request to a third party:
+[download the file](https://cdn.jsdelivr.net/gh/floriangoetting/json-tag-runtime@v0.3.0/cdn/browser.iife.min.js),
+put it next to your other scripts and change the `src`. Always use an exact version.
+
+**In a project with a bundler (Vite, webpack …) or in Node.js:** the package is not on npm
+yet. Export the ES modules into your project and import them from there:
+
+```bash
+git clone --branch v0.3.0 https://github.com/floriangoetting/json-tag-runtime.git
+cd json-tag-runtime
+npm ci
+npm run export:esm -- /path/to/browser.js /path/to/node.js
+```
+
+```js
+import { createJsonTag } from './path/to/browser.js';
+```
+
+## Quick start
+
+The script provides the global object `JsonTagRuntime`. Create one instance and send your
+events with it:
+
+```html
 <script>
   const jsonTag = JsonTagRuntime.createJsonTag({ endpoint: '/api/events' });
 
@@ -36,14 +62,18 @@ Load the script from jsDelivr, or download it and host it yourself:
 </script>
 ```
 
-Always use an exact version. The package is not on npm yet. To use the ES modules, export
-them into your project with `npm run export:esm -- /path/to/browser.js /path/to/node.js`.
+<details>
+<summary>Other files in <code>cdn/</code></summary>
 
-| File in `cdn/` | Use |
+| File | Use |
 |---|---|
-| `browser.iife.min.js` | Default |
-| `browser.iife.js` | Readable, for debugging |
-| `browser.iife.es5.min.js` | ES5 syntax, for editors that reject modern JavaScript. Still needs modern browser APIs. |
+| `browser.iife.min.js` | Default for every website |
+| `browser.iife.js` | The same code, readable, for debugging |
+| `browser.iife.es5.min.js` | Only for editors that reject modern JavaScript, such as custom HTML in a tag manager. Still needs modern browser APIs. |
+
+"IIFE" only means that the file works with a normal `<script>` tag.
+
+</details>
 
 ## Send to JSON Client (server-side GTM)
 
