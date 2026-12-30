@@ -58,6 +58,22 @@ events with it:
 </script>
 ```
 
+Only the `endpoint` is needed. These are the most important options with their default values:
+
+```js
+const jsonTag = JsonTagRuntime.createJsonTag({
+  endpoint: '/api/events',
+  format: 'default',         // 'json_client' for JSON Client in server-side GTM
+  compression: false,        // true: compress events with gzip
+  browser_context: false,    // true: add the objects page and context
+  common_event_data: false,  // true: add page_location, page_referrer … for server-side GTM tags
+  batch: { enabled: false }, // true: send events that follow each other in one request
+  transport: 'fetch',        // or 'fetchKeepalive', 'sendBeacon', your own function
+});
+```
+
+See [Browser options](#browser-options) for all of them.
+
 <details>
 <summary>Other files in <code>cdn/</code></summary>
 
