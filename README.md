@@ -93,8 +93,13 @@ jsonTag.send({ event: { name: 'create_link' }, channel: 'email' });
 ```
 
 `format: 'json_client'` adds `event_name` and `timestamp` (in milliseconds) at the top
-level, unless you set them yourself. With `compression`, it sends base64 to
-`<endpoint>/ba` where gzip cannot be used, for example in Safari.
+level, unless you set them yourself.
+
+`compression` is off by default, events are then sent as plain JSON. With
+`compression: true`, events are compressed with gzip. Where that is not possible, for
+example in Safari or with `sendBeacon`, they are sent base64-encoded to `<endpoint>/ba`
+instead. Base64 does not make them smaller, it only keeps the content from being sent as
+readable text.
 
 - Allow the origin of your page in JSON Client.
 - Let JSON Client manage the IDs and leave `identity` out. To use your own IDs,
@@ -120,7 +125,7 @@ The browser build adds these fields. Empty values are removed.
 | `endpoint` | `/api/client-events` | URL that receives the events |
 | `format` | `default` | `json_client` for JSON Client |
 | `transport` | `fetch` | `fetch`, `fetchKeepalive`, `sendBeacon` or your own function |
-| `compression` | `false` | gzip, only with `fetch` |
+| `compression` | `false` | `true` compresses events with gzip, only with `fetch`. Otherwise they are sent as plain JSON, or as base64 with [`json_client`](#send-to-json-client-server-side-gtm). |
 | `headers` | none | Additional request headers, not sent with `sendBeacon` |
 | `credentials` | `include` | Credentials mode of `fetch` |
 | `batch` | off | `{ enabled, delay: 150, max_size: 20 }` |
