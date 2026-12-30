@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import vm from 'node:vm';
 
-for (const filename of ['browser.iife.js', 'browser.iife.min.js', 'browser.iife.es5.min.js']) {
+for (const filename of ['browser', 'browser-identity'].flatMap((name) => [`${name}.iife.js`, `${name}.iife.min.js`, `${name}.iife.es5.min.js`])) {
   test(`${filename} matches a fresh build and sends native browser events`, async () => {
     const artifact = await readFile(new URL(`../cdn/${filename}`, import.meta.url), 'utf8');
     const build = await readFile(new URL(`../dist/${filename}`, import.meta.url), 'utf8');
@@ -21,18 +21,24 @@ for (const filename of ['browser.iife.js', 'browser.iife.min.js', 'browser.iife.
     assert.equal(delivered.event.id, 'cdn-smoke-event');
     assert.equal(delivered.event.origin, 'frontend');
     assert.equal(delivered.device.id, 'test-device');
+    if (!filename.startsWith('browser-identity')) {
+      assert.equal(context.JsonTagRuntime.browserIdentity, undefined);
+      assert.doesNotMatch(artifact, /localStorage|\.cookie|sessionStorage/, 'The build without IDs must not use browser storage.');
+      return;
+    }
     context.crypto = globalThis.crypto;
+    const identity = context.JsonTagRuntime.browserIdentity({ session: { enabled: true } });
     const identityTracking = context.JsonTagRuntime.createJsonTag({
       browser_context: false,
       id_factory: () => 'identity-smoke-event',
-      identity: { enabled: true, session: { enabled: true } },
+      identity,
       transport: async (payload) => { delivered = payload; return { accepted: true }; },
     });
-    identityTracking.setIdentityConsent(true);
+    identity.setConsent(true);
     await identityTracking.send({ event: { name: 'identity_smoke' } });
     assert.match(delivered.device.id, /^[0-9a-f-]{36}$/);
     assert.match(delivered.session.id, /^[0-9a-f-]{36}$/);
-    identityTracking.setIdentityConsent(false);
+    identity.setConsent(false);
     await identityTracking.send({ event: { name: 'identity_smoke' } });
     assert.equal(delivered.device, undefined);
     assert.equal(delivered.session, undefined);

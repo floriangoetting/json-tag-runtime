@@ -25,11 +25,11 @@ the [JSON Tag](https://github.com/floriangoetting/json-tag) template instead.
 **In a website:** you only need one file and no build step. Load it from the jsDelivr CDN:
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/floriangoetting/json-tag-runtime@v0.3.1/cdn/browser.iife.min.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/floriangoetting/json-tag-runtime@v0.4.0/cdn/browser.iife.min.js"></script>
 ```
 
 Or host it yourself, which avoids a request to a third party:
-[download the file](https://cdn.jsdelivr.net/gh/floriangoetting/json-tag-runtime@v0.3.1/cdn/browser.iife.min.js),
+[download the file](https://cdn.jsdelivr.net/gh/floriangoetting/json-tag-runtime@v0.4.0/cdn/browser.iife.min.js),
 put it next to your other scripts and change the `src`. Always use an exact version.
 
 **In a project with a bundler (Vite, webpack …) or in Node.js:** install the package from npm:
@@ -64,8 +64,14 @@ events with it:
 | File | Use |
 |---|---|
 | `browser.iife.min.js` | Default for every website |
-| `browser.iife.js` | The same code, readable, for debugging |
-| `browser.iife.es5.min.js` | Only for editors that reject modern JavaScript, such as custom HTML in a tag manager. Still needs modern browser APIs. |
+| `browser-identity.iife.min.js` | The same plus [device and session IDs](#device-and-session-ids) |
+
+Load only one of them. Both also exist in two other forms:
+
+| Ending | Use |
+|---|---|
+| `.iife.js` | The same code, readable, for debugging and reviews |
+| `.iife.es5.min.js` | Only for editors that reject modern JavaScript, such as custom HTML in a tag manager. Still needs modern browser APIs. |
 
 "IIFE" only means that the file works with a normal `<script>` tag.
 
@@ -91,7 +97,7 @@ level, unless you set them yourself. With `compression`, it sends base64 to
 `<endpoint>/ba` where gzip cannot be used, for example in Safari.
 
 - Allow the origin of your page in JSON Client.
-- Let JSON Client manage the IDs and leave `identity` disabled. To use your own IDs,
+- Let JSON Client manage the IDs and leave `identity` out. To use your own IDs,
   send `client_id` and `session_id`.
 - If JSON Client checks a consent path for its cookies, send that field with every event.
 
@@ -121,7 +127,7 @@ The browser build adds these fields. Empty values are removed.
 | `retry` | 3 attempts | `{ max_attempts: 3, delay: 250, backoff_factor: 2, max_delay: 5000 }` |
 | `browser_context` | `true` | Adds `page` and `context` |
 | `clean_payload` | `true` | Removes empty values |
-| `identity` | off | See [Device and session IDs](#device-and-session-ids) |
+| `identity` | none | See [Device and session IDs](#device-and-session-ids) |
 | `on_error` | none | Called when an event could not be sent |
 
 A batch is sent as a JSON array, a single event as an object. `flush()` sends waiting
@@ -130,21 +136,20 @@ Events are kept in memory and are lost when the page closes.
 
 ## Device and session IDs
 
-If your endpoint does not assign IDs, the browser build can:
+If your endpoint does not assign IDs, the browser build can. This part is optional: load
+`browser-identity.iife.min.js` instead of `browser.iife.min.js`. With npm, import
+`browserIdentity` from `json-tag-runtime/browser`.
 
 ```js
-const jsonTag = JsonTagRuntime.createJsonTag({
-  endpoint: '/api/events',
-  identity: {
-    enabled: true,
-    storage_key: 'my_project_identity',
-    session: { enabled: true, inactivity_minutes: 30 },
-  },
+const identity = JsonTagRuntime.browserIdentity({
+  storage_key: 'my_project_identity',
+  session: { enabled: true, inactivity_minutes: 30 },
 });
+const jsonTag = JsonTagRuntime.createJsonTag({ endpoint: '/api/events', identity });
 
 // Connect these to your consent manager:
-jsonTag.setIdentityConsent(true);
-jsonTag.setIdentityConsent(false); // deletes the stored IDs
+identity.setConsent(true);
+identity.setConsent(false); // deletes the stored IDs
 ```
 
 - Nothing is stored or read before consent. Events are still sent, but without
@@ -153,7 +158,12 @@ jsonTag.setIdentityConsent(false); // deletes the stored IDs
 - They are stored in one cookie for a year, shared across subdomains. Set
   `cookie: { domain: null }` for the current host only, or `storage: 'localStorage'`.
 - Sessions are off by default. `device: { enabled: false }` turns off device IDs.
-- `resetIdentity()` deletes the IDs. The next event with consent gets new ones.
+- `identity.reset()` deletes the IDs. The next event with consent gets new ones.
+
+Up to 0.3 the IDs were part of every file. To upgrade, move the options from
+`identity: { enabled: true, … }` into `browserIdentity({ … })`, and replace
+`jsonTag.setIdentityConsent()` and `jsonTag.resetIdentity()` with `identity.setConsent()`
+and `identity.reset()`.
 
 ## Node.js
 

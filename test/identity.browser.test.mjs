@@ -20,13 +20,14 @@ test('automatic cookies follow browser public suffix rules, consent, subdomains 
       const page = await context.newPage();
       const initialize = async (hostname, cookie) => {
         await page.goto(`https://${hostname}/`);
-        await page.addScriptTag({ path: new URL('../cdn/browser.iife.min.js', import.meta.url).pathname });
+        await page.addScriptTag({ path: new URL('../cdn/browser-identity.iife.min.js', import.meta.url).pathname });
         await page.evaluate((cookie) => {
-          window.tracking = window.JsonTagRuntime.createJsonTag({ browser_context: false, transport: async () => ({ accepted: true }), identity: { enabled: true, cookie } });
+          window.identity = window.JsonTagRuntime.browserIdentity({ cookie });
+          window.tracking = window.JsonTagRuntime.createJsonTag({ browser_context: false, transport: async () => ({ accepted: true }), identity: window.identity });
         }, cookie);
       };
       const send = () => page.evaluate(async () => (await window.tracking.send({ event: { name: 'test' } })).event);
-      const consent = (granted) => page.evaluate((granted) => window.tracking.setIdentityConsent(granted), granted);
+      const consent = (granted) => page.evaluate((granted) => window.identity.setConsent(granted), granted);
       await initialize(host);
       assert.equal((await send()).device, undefined);
       assert.deepEqual(await context.cookies(), []);

@@ -1,7 +1,6 @@
 import type { ProducerEventInput } from '../core/index.js';
 
 export interface BrowserIdentityOptions {
-  enabled?: boolean;
   /** Storage is untouched until consent is explicitly granted. */
   consent?: boolean;
   /** Disable automatic device IDs while optionally managing sessions. */
@@ -23,8 +22,17 @@ const hasId = (value: unknown): value is string | number =>
 const uuid = (value: unknown): value is string => typeof value === 'string'
   && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 
-export function createBrowserIdentity(options: BrowserIdentityOptions = {}, now: () => Date) {
-  const enabled = options.enabled === true;
+export interface BrowserIdentity {
+  /** Used by createJsonTag() to add the IDs to an event. */
+  enrich(input: ProducerEventInput, now: () => Date): ProducerEventInput | Promise<ProducerEventInput>;
+  /** Deletes the stored IDs. The next event with consent gets new ones. */
+  reset(): void;
+  /** Without consent nothing is stored or read. Withdrawing it deletes the stored IDs. */
+  setConsent(granted: boolean): void;
+}
+
+/** Creates device and session IDs. Pass the result to createJsonTag() as `identity`. */
+export function browserIdentity(options: BrowserIdentityOptions = {}): BrowserIdentity {
   let consent = options.consent === true;
   const key = options.storage_key ?? 'json_tag_identity_v1';
   const storage = options.storage ?? 'cookie';
@@ -101,7 +109,6 @@ export function createBrowserIdentity(options: BrowserIdentityOptions = {}, now:
   };
   const reset = () => {
     memory = {};
-    if (!enabled) return;
     try {
       if (storage === 'localStorage') globalThis.localStorage.removeItem(key);
       else {
@@ -115,13 +122,13 @@ export function createBrowserIdentity(options: BrowserIdentityOptions = {}, now:
   };
   return {
     reset,
-    setConsent(granted: boolean) {
+    setConsent(granted) {
       consent = granted === true;
       if (!consent) reset();
     },
-    enrich(input: ProducerEventInput): ProducerEventInput | Promise<ProducerEventInput> {
+    enrich(input, now) {
       const enrich = (): ProducerEventInput => {
-        if (!enabled || !consent) return input;
+        if (!consent) return input;
         const device = object(input.device);
         const session = object(input.session);
         const needsDevice = options.device?.enabled !== false && !hasId(device.id);
@@ -145,7 +152,7 @@ export function createBrowserIdentity(options: BrowserIdentityOptions = {}, now:
           ...(needsSession ? { session: { ...session, id: sessionId } } : {}),
         };
       };
-      if (!enabled || !consent) return input;
+      if (!consent) return input;
       // Serialize first creation and session renewal between cooperating tabs.
       if (globalThis.navigator?.locks) {
         return globalThis.navigator.locks.request(key, enrich);
