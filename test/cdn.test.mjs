@@ -59,9 +59,13 @@ test('release tags match the package version and generate the versioned CDN URL'
 });
 
 test('release notes contain only the section of their version', async () => {
-  const { releaseNotes } = await import('../scripts/release-notes.mjs');
+  const { releaseBody, releaseNotes } = await import('../scripts/release-notes.mjs');
   const changelog = '# Changelog\n\n## 1.1.0\n\nnew\n\n## 1.0.0\n\nold\n\nOlder versions: elsewhere\n';
   assert.equal(releaseNotes(changelog, '1.1.0'), 'new');
   assert.equal(releaseNotes(changelog, '1.0.0'), 'old');
   for (const version of ['1.1', '2.0.0']) assert.throws(() => releaseNotes(changelog, version), /CHANGELOG/);
+  const body = releaseBody('new', '1.1.0');
+  assert.match(body, /^new\n/);
+  assert.match(body, /npm install json-tag-runtime@1\.1\.0/);
+  assert.match(body, /@v1\.1\.0\/cdn\/browser\.iife\.min\.js/);
 });
