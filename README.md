@@ -25,11 +25,11 @@ the [JSON Tag](https://github.com/floriangoetting/json-tag) template instead.
 **In a website:** you only need one file and no build step. Load it from the jsDelivr CDN:
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/floriangoetting/json-tag-runtime@v0.4.0/cdn/browser.iife.min.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/floriangoetting/json-tag-runtime@v0.4.1/cdn/browser.iife.min.js"></script>
 ```
 
 Or host it yourself, which avoids a request to a third party:
-[download the file](https://cdn.jsdelivr.net/gh/floriangoetting/json-tag-runtime@v0.4.0/cdn/browser.iife.min.js),
+[download the file](https://cdn.jsdelivr.net/gh/floriangoetting/json-tag-runtime@v0.4.1/cdn/browser.iife.min.js),
 put it next to your other scripts and change the `src`. Always use an exact version.
 
 **In a project with a bundler (Vite, webpack …) or in Node.js:** install the package from npm:
@@ -125,7 +125,7 @@ The browser build adds these fields. Empty values are removed.
 | `endpoint` | `/api/client-events` | URL that receives the events |
 | `format` | `default` | `json_client` for JSON Client |
 | `transport` | `fetch` | `fetch`, `fetchKeepalive`, `sendBeacon` or your own function |
-| `compression` | `false` | `true` compresses events with gzip, only with `fetch`. Otherwise they are sent as plain JSON, or as base64 with [`json_client`](#send-to-json-client-server-side-gtm). |
+| `compression` | `false` | `true` compresses events with gzip, only with `fetch` and not in Safari. Otherwise they are sent as plain JSON, or as base64 with [`json_client`](#send-to-json-client-server-side-gtm). |
 | `headers` | none | Additional request headers, not sent with `sendBeacon` |
 | `credentials` | `include` | Credentials mode of `fetch` |
 | `batch` | off | `{ enabled, delay: 150, max_size: 20 }` |

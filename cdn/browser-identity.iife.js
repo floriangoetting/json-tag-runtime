@@ -451,9 +451,6 @@ var JsonTagRuntime = (() => {
     return body;
   }
   async function gzipBody(json) {
-    if (typeof CompressionStream === "undefined") {
-      return void 0;
-    }
     const compressed = new Blob([json]).stream().pipeThrough(new CompressionStream("gzip"));
     return new Response(compressed).blob();
   }
@@ -463,7 +460,8 @@ var JsonTagRuntime = (() => {
     return {
       async send(payload) {
         const json = JSON.stringify(payload);
-        const useBase64 = options.compression === true && options.base64_fallback === true && !(sendMethod === "fetch" && isCompressionStreamSafe());
+        const useGzip = options.compression === true && sendMethod === "fetch" && isCompressionStreamSafe();
+        const useBase64 = options.compression === true && options.base64_fallback === true && !useGzip;
         const endpoint = useBase64 ? `${options.endpoint}/ba` : options.endpoint;
         const encoded = useBase64 ? base64EncodeUtf8(json) : json;
         if (sendMethod === "sendBeacon" && typeof navigator !== "undefined" && typeof navigator.sendBeacon === "function") {
@@ -479,12 +477,9 @@ var JsonTagRuntime = (() => {
         const headers = new Headers(options.headers);
         headers.set("Content-Type", "application/json");
         let body = encoded;
-        if (options.compression && !useBase64 && sendMethod === "fetch") {
-          const compressed = await gzipBody(json);
-          if (compressed) {
-            body = compressed;
-            headers.set("Content-Encoding", "gzip");
-          }
+        if (useGzip) {
+          body = await gzipBody(json);
+          headers.set("Content-Encoding", "gzip");
         }
         try {
           const response = await fetchImplementation(endpoint, {

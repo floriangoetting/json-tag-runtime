@@ -134,6 +134,21 @@ test('the default format is unchanged and never uses the base64 path', async () 
   assert.equal('timestamp' in payload, false);
 });
 
+test('the default format compresses with gzip, but sends plain JSON in Safari', async () => {
+  for (const [userAgent, encoding] of [[CHROME, 'gzip'], [SAFARI, null]]) {
+    setNavigator({ userAgent });
+    const { jsonTag, requests } = setup({ compression: true, format: undefined });
+    await jsonTag.send({ event: { name: 'one' } });
+
+    assert.equal(requests[0].url, '/sst/measure');
+    assert.equal(requests[0].headers.get('Content-Encoding'), encoding);
+    const body = encoding
+      ? await new Response(requests[0].body.stream().pipeThrough(new DecompressionStream('gzip'))).text()
+      : requests[0].body;
+    assert.equal(JSON.parse(body).event.name, 'one');
+  }
+});
+
 test('an unknown format is rejected', () => {
   assert.throws(() => createJsonTag({ format: 'gtm' }), /format must be/);
 });
