@@ -57,3 +57,11 @@ test('release tags match the package version and generate the versioned CDN URL'
     assert.throws(() => execFileSync(process.execPath, [script, tag], { stdio: 'pipe' }));
   }
 });
+
+test('release notes contain only the section of their version', async () => {
+  const { releaseNotes } = await import('../scripts/release-notes.mjs');
+  const changelog = '# Changelog\n\n## 1.1.0\n\nnew\n\n## 1.0.0\n\nold\n\nOlder versions: elsewhere\n';
+  assert.equal(releaseNotes(changelog, '1.1.0'), 'new');
+  assert.equal(releaseNotes(changelog, '1.0.0'), 'old');
+  for (const version of ['1.1', '2.0.0']) assert.throws(() => releaseNotes(changelog, version), /CHANGELOG/);
+});

@@ -1,12 +1,14 @@
-name: Publish to npm
+name: Publish to npm and GitHub
 on:
   push:
     tags: ['v*']
 permissions:
   contents: read
-  id-token: write # npm trusted publishing, no token needed
 jobs:
   publish:
+    permissions:
+      contents: read
+      id-token: write # npm trusted publishing, no token needed
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -26,4 +28,25 @@ jobs:
             echo "json-tag-runtime@$version is already published"
           else
             npm publish
+          fi
+  release:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the GitHub release
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Create the GitHub release unless it exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          node scripts/release-notes.mjs > "$RUNNER_TEMP/notes.md"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists"
+          else
+            gh release create "$TAG" --verify-tag --title "JSON Tag Runtime $TAG" --notes-file "$RUNNER_TEMP/notes.md"
           fi

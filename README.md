@@ -201,8 +201,9 @@ npm run check     # build and test
 ```
 
 To release, raise the version in `package.json`, the lockfile and the links in this README,
-rebuild `cdn/`, run `npm run check:release -- v<version>` and push a tag with that name. The
-tag publishes the package to npm. Never move a published tag.
+add a section to `CHANGELOG.md`, rebuild `cdn/`, run `npm run check:release -- v<version>`
+and push a tag with that name. The tag publishes the package to npm and creates the GitHub
+release with the text from the changelog. Never move a published tag.
 
 ## License
 

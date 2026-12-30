@@ -23,5 +23,6 @@ In Consumer-Repositories sind diese beiden Dateien reine Build-Artefakte und
 dürfen nicht unabhängig weiterentwickelt werden. Runtime und Consumer behalten
 getrennte Git-Historien.
 
-Ein Tag `v<version>` veröffentlicht das Paket über `.github/workflows/publish.yml` auf npm.
+Ein Tag `v<version>` veröffentlicht das Paket über `.github/workflows/publish.yml` auf npm und
+legt das GitHub-Release mit dem Text aus `CHANGELOG.md` an.
 Kein npm-Publish, Push, Tag oder Release ohne ausdrückliche Freigabe ausführen.
