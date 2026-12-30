@@ -343,28 +343,15 @@ var JsonTagRuntime = (() => {
     }
     return { ...defaults, ...value };
   }
-  function stripQueryAndHash(value, base) {
-    try {
-      const url = new URL(value, base);
-      return `${url.origin}${url.pathname}`;
-    } catch {
-      return void 0;
-    }
-  }
   function withBrowserContext(input) {
     const page = {};
     const context = {};
     if (typeof location !== "undefined") {
       page.path = location.pathname;
-      const pageUrl = stripQueryAndHash(location.href);
-      if (pageUrl) page.url = pageUrl;
+      page.url = location.href;
     }
     if (typeof document !== "undefined") {
-      const referrer = document.referrer ? stripQueryAndHash(
-        document.referrer,
-        typeof location === "undefined" ? void 0 : location.href
-      ) : void 0;
-      if (referrer) page.referrer = referrer;
+      if (document.referrer) page.referrer = document.referrer;
       if (document.title) page.title = document.title;
     }
     if (typeof navigator !== "undefined" && navigator.language) {
@@ -392,24 +379,46 @@ var JsonTagRuntime = (() => {
       page: mergeObject(page, input.page)
     };
   }
+  function withCommonEventData(input) {
+    const data = {};
+    if (typeof location !== "undefined") {
+      data.page_location = location.href;
+      data.page_path = location.pathname;
+      data.page_hostname = location.hostname;
+    }
+    if (typeof document !== "undefined") {
+      if (document.referrer) data.page_referrer = document.referrer;
+      if (document.title) data.page_title = document.title;
+      if (document.characterSet) data.page_encoding = document.characterSet;
+    }
+    if (typeof navigator !== "undefined" && navigator.language) data.language = navigator.language;
+    if (typeof window !== "undefined") {
+      if (window.screen) data.screen_resolution = `${window.screen.width}x${window.screen.height}`;
+      if (window.innerWidth && window.innerHeight) data.viewport_size = `${window.innerWidth}x${window.innerHeight}`;
+    }
+    return { ...data, ...input };
+  }
 
   // src/browser/json-client.ts
-  function toJsonClientEvent(event) {
+  function withMappedEvents(transport, map) {
     return {
-      ...event,
-      event_name: event.event_name ?? event.event.name,
-      timestamp: event.timestamp ?? Date.parse(event.event.occurred_at)
+      send(payload, context) {
+        return transport.send(Array.isArray(payload) ? payload.map(map) : map(payload), context);
+      }
     };
   }
   function withJsonClientFormat(transport) {
-    return {
-      send(payload, context) {
-        return transport.send(
-          Array.isArray(payload) ? payload.map(toJsonClientEvent) : toJsonClientEvent(payload),
-          context
-        );
-      }
-    };
+    return withMappedEvents(transport, (event) => ({
+      ...event,
+      event_name: event.event_name ?? event.event.name,
+      timestamp: event.timestamp ?? Date.parse(event.event.occurred_at)
+    }));
+  }
+  function withEventId(transport) {
+    return withMappedEvents(transport, (event) => ({
+      ...event,
+      event_id: event.event_id ?? event.event.id
+    }));
   }
 
   // src/browser/encoding.ts
@@ -509,7 +518,8 @@ var JsonTagRuntime = (() => {
     if (format !== "default" && format !== "json_client") {
       throw new JsonTagConfigurationError("format must be 'default' or 'json_client'");
     }
-    const transport = createTransport(options);
+    let transport = createTransport(options);
+    if (options.common_event_data === true) transport = withEventId(transport);
     return format === "json_client" ? withJsonClientFormat(transport) : transport;
   }
   function createTransport(options) {
@@ -550,7 +560,12 @@ var JsonTagRuntime = (() => {
       ...options.retry === void 0 ? {} : { retry: options.retry }
     });
     const enriching = /* @__PURE__ */ new Set();
-    const sendEnriched = (input) => core.send(options.browser_context === false ? input : withBrowserContext(input));
+    const sendEnriched = (input) => {
+      let event = input;
+      if (options.browser_context === true) event = withBrowserContext(event);
+      if (options.common_event_data === true) event = withCommonEventData(event);
+      return core.send(event);
+    };
     return {
       async flush() {
         await Promise.allSettled([...enriching]);

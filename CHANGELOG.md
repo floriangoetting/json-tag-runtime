@@ -2,6 +2,19 @@
 
 The section of a version becomes the text of its GitHub release.
 
+## 0.5.0
+
+You now decide whether data about the page is sent. It is off by default, and there is a new option for ready-made tags in server-side GTM.
+
+**New**
+- `common_event_data: true` adds the flat fields of Google's common event data, such as `page_location`, `page_referrer` and `screen_resolution`, plus `event_id`. Many tag templates read these names, so they need less custom mapping.
+
+**Breaking changes**
+- `browser_context` is now off by default. Set `browser_context: true` to keep the objects `page` and `context`.
+- `page.url` and `page.referrer` now contain the full URL including the query and hash, so that click IDs are not lost. If your URLs can contain personal data, set these fields yourself.
+
+See [Page data](https://github.com/floriangoetting/json-tag-runtime/blob/v0.5.0/README.md#page-data) for both options.
+
 ## 0.4.1
 
 Events with `compression: true` now also arrive reliably from Safari, whatever format you use.

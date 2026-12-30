@@ -11,33 +11,18 @@ function mergeObject(
   return { ...defaults, ...value } as Record<string, JsonValue>;
 }
 
-function stripQueryAndHash(value: string, base?: string): string | undefined {
-  try {
-    const url = new URL(value, base);
-    return `${url.origin}${url.pathname}`;
-  } catch {
-    return undefined;
-  }
-}
-
+/** Adds the objects `page` and `context`. URLs are sent in full, including query and hash. */
 export function withBrowserContext(input: ProducerEventInput): ProducerEventInput {
   const page: Record<string, JsonValue> = {};
   const context: Record<string, JsonValue> = {};
 
   if (typeof location !== 'undefined') {
     page.path = location.pathname;
-    const pageUrl = stripQueryAndHash(location.href);
-    if (pageUrl) page.url = pageUrl;
+    page.url = location.href;
   }
 
   if (typeof document !== 'undefined') {
-    const referrer = document.referrer
-      ? stripQueryAndHash(
-        document.referrer,
-        typeof location === 'undefined' ? undefined : location.href,
-      )
-      : undefined;
-    if (referrer) page.referrer = referrer;
+    if (document.referrer) page.referrer = document.referrer;
     if (document.title) page.title = document.title;
   }
 
@@ -70,4 +55,33 @@ export function withBrowserContext(input: ProducerEventInput): ProducerEventInpu
     context: mergeObject(context, input.context),
     page: mergeObject(page, input.page),
   };
+}
+
+/**
+ * Adds the flat page fields of Google's common event data, which many server-side GTM tags read:
+ * https://developers.google.com/tag-platform/tag-manager/server-side/common-event-data
+ */
+export function withCommonEventData(input: ProducerEventInput): ProducerEventInput {
+  const data: Record<string, JsonValue> = {};
+
+  if (typeof location !== 'undefined') {
+    data.page_location = location.href;
+    data.page_path = location.pathname;
+    data.page_hostname = location.hostname;
+  }
+
+  if (typeof document !== 'undefined') {
+    if (document.referrer) data.page_referrer = document.referrer;
+    if (document.title) data.page_title = document.title;
+    if (document.characterSet) data.page_encoding = document.characterSet;
+  }
+
+  if (typeof navigator !== 'undefined' && navigator.language) data.language = navigator.language;
+
+  if (typeof window !== 'undefined') {
+    if (window.screen) data.screen_resolution = `${window.screen.width}x${window.screen.height}`;
+    if (window.innerWidth && window.innerHeight) data.viewport_size = `${window.innerWidth}x${window.innerHeight}`;
+  }
+
+  return { ...data, ...input };
 }

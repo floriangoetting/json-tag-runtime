@@ -2,8 +2,8 @@
 
 A small library that sends JSON tracking events from browsers and Node.js to any HTTP
 endpoint or to server-side Google Tag Manager. It handles event IDs, timestamps, page
-context, batching, retries and compression. Your event schema and consent decisions stay
-in your application.
+data, batching, retries and compression. Your event schema and consent decisions stay in
+your application.
 
 **Sources** (where you add the library)
 
@@ -25,11 +25,11 @@ the [JSON Tag](https://github.com/floriangoetting/json-tag) template instead.
 **In a website:** you only need one file and no build step. Load it from the jsDelivr CDN:
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/floriangoetting/json-tag-runtime@v0.4.1/cdn/browser.iife.min.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/floriangoetting/json-tag-runtime@v0.5.0/cdn/browser.iife.min.js"></script>
 ```
 
 Or host it yourself, which avoids a request to a third party:
-[download the file](https://cdn.jsdelivr.net/gh/floriangoetting/json-tag-runtime@v0.4.1/cdn/browser.iife.min.js),
+[download the file](https://cdn.jsdelivr.net/gh/floriangoetting/json-tag-runtime@v0.5.0/cdn/browser.iife.min.js),
 put it next to your other scripts and change the `src`. Always use an exact version.
 
 **In a project with a bundler (Vite, webpack …) or in Node.js:** install the package from npm:
@@ -102,21 +102,39 @@ instead. Base64 does not make them smaller, it only keeps the content from being
 readable text.
 
 - Allow the origin of your page in JSON Client.
+- Set `common_event_data: true` if your tags expect fields such as `page_location`.
 - Let JSON Client manage the IDs and leave `identity` out. To use your own IDs,
   send `client_id` and `session_id`.
 - If JSON Client checks a consent path for its cookies, send that field with every event.
 
 ## What is sent
 
-The browser build adds these fields. Empty values are removed.
+The browser build adds these fields to every event. Empty values are removed.
 
 | Field | Content |
 |---|---|
 | `event.id` | Random UUID. It stays the same on retries, so you can use it for deduplication. |
 | `event.occurred_at` | ISO timestamp |
 | `event.origin` | `frontend` |
-| `page` | `url`, `path`, `title`, `referrer`, with URLs stripped of query and hash |
-| `context` | `locale`, `timezone`, `viewport`, `screen` |
+
+### Page data
+
+Data about the page and the browser is off by default. There are two options, which you can
+also combine. Fields you set in the event take precedence.
+
+| Option | Adds | Use it for |
+|---|---|---|
+| `browser_context: true` | Objects: `page` (`url`, `path`, `title`, `referrer`) and `context` (`locale`, `timezone`, `viewport`, `screen`) | Your own endpoint and schema |
+| `common_event_data: true` | Flat fields: `page_location`, `page_path`, `page_hostname`, `page_referrer`, `page_title`, `page_encoding`, `language`, `screen_resolution`, `viewport_size`, `event_id` | Ready-made tags in server-side GTM |
+
+`common_event_data` uses the names of Google's
+[common event data](https://developers.google.com/tag-platform/tag-manager/server-side/common-event-data),
+like "Common Data" in JSON Tag. Many tag templates read them. `event_id` is not part of
+Google's list, but some tags use it to deduplicate events.
+
+Both options send the full URL including the query, so that tags can read click IDs such as
+`gclid`. Make sure that your URLs do not contain personal data or secrets, or set the field
+yourself.
 
 ## Browser options
 
@@ -130,7 +148,8 @@ The browser build adds these fields. Empty values are removed.
 | `credentials` | `include` | Credentials mode of `fetch` |
 | `batch` | off | `{ enabled, delay: 150, max_size: 20 }` |
 | `retry` | 3 attempts | `{ max_attempts: 3, delay: 250, backoff_factor: 2, max_delay: 5000 }` |
-| `browser_context` | `true` | Adds `page` and `context` |
+| `browser_context` | `false` | Adds `page` and `context`, see [Page data](#page-data) |
+| `common_event_data` | `false` | Adds flat fields such as `page_location`, see [Page data](#page-data) |
 | `clean_payload` | `true` | Removes empty values |
 | `identity` | none | See [Device and session IDs](#device-and-session-ids) |
 | `on_error` | none | Called when an event could not be sent |

@@ -10,8 +10,8 @@ import {
   type RetryOptions,
 } from '../core/index.js';
 import type { BrowserIdentity } from './identity.js';
-import { withBrowserContext } from './context.js';
-import { withJsonClientFormat } from './json-client.js';
+import { withBrowserContext, withCommonEventData } from './context.js';
+import { withEventId, withJsonClientFormat } from './json-client.js';
 import {
   createBrowserHttpTransport,
   type BrowserHttpTransportOptions,
@@ -28,8 +28,11 @@ export interface BrowserJsonTagOptions extends Omit<
   /** Device and session IDs, created with `browserIdentity()`. Without it, no IDs are stored. */
   identity?: BrowserIdentity;
   batch?: BatchOptions;
+  /** Adds the objects `page` and `context`, with full URLs. Default: false. */
   browser_context?: boolean;
   clean_payload?: boolean;
+  /** Adds the flat fields that many server-side GTM tags read, such as `page_location`. Default: false. */
+  common_event_data?: boolean;
   endpoint?: string;
   format?: BrowserPayloadFormat;
   id_factory?: () => string;
@@ -53,7 +56,8 @@ function resolveTransport(options: BrowserJsonTagOptions): JsonTagTransport {
     throw new JsonTagConfigurationError("format must be 'default' or 'json_client'");
   }
 
-  const transport = createTransport(options);
+  let transport = createTransport(options);
+  if (options.common_event_data === true) transport = withEventId(transport);
   return format === 'json_client' ? withJsonClientFormat(transport) : transport;
 }
 
@@ -101,7 +105,12 @@ export function createJsonTag(options: BrowserJsonTagOptions = {}): JsonTag {
   });
 
   const enriching = new Set<Promise<unknown>>();
-  const sendEnriched = (input: ProducerEventInput) => core.send(options.browser_context === false ? input : withBrowserContext(input));
+  const sendEnriched = (input: ProducerEventInput) => {
+    let event = input;
+    if (options.browser_context === true) event = withBrowserContext(event);
+    if (options.common_event_data === true) event = withCommonEventData(event);
+    return core.send(event);
+  };
   return {
     async flush() {
       await Promise.allSettled([...enriching]);
