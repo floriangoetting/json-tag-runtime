@@ -2,6 +2,19 @@
 
 The section of a version becomes the text of its GitHub release.
 
+## 0.6.0
+
+Events can now wait for the consent decision. You track them when they happen, and the library sends them as soon as your consent manager reports a choice.
+
+**New**
+- `wait_for_consent: true` keeps events in memory until you call `jsonTag.setConsent()`. Nothing is sent or stored before that.
+- `setConsent({ analytics: true })` sends the waiting events and adds the choices to every event as `consent`. `setConsent(false)` discards them.
+- Waiting events keep their original time and page data. They are sent one after another, so that JSON Client assigns the same ID to all of them.
+
+Without the new option nothing changes.
+
+See [Wait for consent](https://github.com/floriangoetting/json-tag-runtime/blob/v0.6.0/README.md#wait-for-consent) for the setup.
+
 ## 0.5.0
 
 You now decide whether data about the page is sent. It is off by default, and there is a new option for ready-made tags in server-side GTM.

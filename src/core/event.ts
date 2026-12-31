@@ -16,7 +16,12 @@ function requiredString(value: unknown, field: string): string {
   return value.trim();
 }
 
-function resolveId(input: ProducerEventInput, options: NormalizedCoreOptions): string {
+export type PrepareEventOptions = Pick<
+  NormalizedCoreOptions,
+  'clean_payload' | 'id_factory' | 'now' | 'origin'
+>;
+
+function resolveId(input: ProducerEventInput, options: PrepareEventOptions): string {
   if (input.event.id !== undefined) {
     return requiredString(input.event.id, 'event.id');
   }
@@ -28,7 +33,7 @@ function resolveId(input: ProducerEventInput, options: NormalizedCoreOptions): s
   return requiredString(options.id_factory(), 'generated event.id');
 }
 
-function resolveOccurredAt(input: ProducerEventInput, options: NormalizedCoreOptions): string {
+function resolveOccurredAt(input: ProducerEventInput, options: PrepareEventOptions): string {
   const occurredAt = input.event.occurred_at ?? options.now?.().toISOString();
   const normalized = requiredString(occurredAt, 'event.occurred_at');
 
@@ -41,7 +46,7 @@ function resolveOccurredAt(input: ProducerEventInput, options: NormalizedCoreOpt
 
 export function prepareEvent(
   input: ProducerEventInput,
-  options: NormalizedCoreOptions,
+  options: PrepareEventOptions,
 ): ProducerEvent {
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
     throw new JsonTagPayloadError('Event payload must be an object');

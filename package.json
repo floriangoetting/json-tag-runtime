@@ -1,6 +1,6 @@
 {
   "name": "json-tag-runtime",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Send JSON tracking events from browsers and Node.js to any endpoint or to server-side Google Tag Manager.",
   "keywords": [
     "tracking",
