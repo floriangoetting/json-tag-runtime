@@ -32,7 +32,8 @@ Or host it yourself, which avoids a request to a third party:
 [download the file](https://cdn.jsdelivr.net/gh/floriangoetting/json-tag-runtime@v0.7.0/cdn/browser.iife.min.js),
 put it next to your other scripts and change the `src`. Always use an exact version.
 
-**In a project with a bundler (Vite, webpack …) or in Node.js:** install the package from npm:
+**In a project with a bundler (Vite, webpack …) or in Node.js:** install the package
+[json-tag-runtime](https://www.npmjs.com/package/json-tag-runtime) from npm:
 
 ```bash
 npm install json-tag-runtime
@@ -58,7 +59,17 @@ events with it:
 </script>
 ```
 
-Only the `endpoint` is needed. These are the most important options with their default values:
+`send()` takes options for a single event as a second argument. For example, use `sendBeacon`
+for a click that leaves the page:
+
+```js
+jsonTag.send({ event: { name: 'button_clicked' } }, { transport: 'sendBeacon' });
+```
+
+See [Transport per event](#transport-per-event) for the details.
+
+`createJsonTag()` only needs the `endpoint`. These are its most important options with their
+default values:
 
 ```js
 const jsonTag = JsonTagRuntime.createJsonTag({
