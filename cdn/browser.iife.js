@@ -576,16 +576,20 @@ var JsonTagRuntime = (() => {
     };
     let consent = options.wait_for_consent === true ? void 0 : true;
     let waiting = [];
-    let release;
     const withConsent = (input) => typeof consent === "object" ? { consent, ...input } : input;
-    const releaseWaiting = async () => {
-      for (let event = waiting.shift(); event; event = waiting.shift()) {
-        try {
-          await deliver(withConsent(event));
-        } catch (error) {
-          options.on_error?.(error, { attempt: 1, events: [event] });
-        }
-      }
+    let release;
+    let inLine = 0;
+    const deliverInLine = (event) => {
+      inLine += 1;
+      const result = (release ?? Promise.resolve()).then(() => {
+        inLine -= 1;
+        return deliver(event);
+      });
+      const done = result.then(() => void 0, () => void 0).then(() => {
+        if (release === done) release = void 0;
+      });
+      release = done;
+      return result;
     };
     return {
       async flush() {
@@ -593,16 +597,18 @@ var JsonTagRuntime = (() => {
         await Promise.allSettled([...enriching]);
         return core.flush();
       },
-      pending: () => core.pending() + enriching.size + waiting.length,
+      pending: () => core.pending() + enriching.size + waiting.length + inLine,
       async send(input) {
         let event = input;
         if (options.browser_context === true) event = withBrowserContext(event);
         if (options.common_event_data === true) event = withCommonEventData(event);
-        if (consent !== void 0 && consent !== false) return deliver(withConsent(event));
+        const allowed = consent !== void 0 && consent !== false;
+        if (allowed && !release) return deliver(withConsent(event));
         const prepared = prepareEvent(event, {
           ...coreOptions,
           clean_payload: options.clean_payload ?? true
         });
+        if (allowed) return deliverInLine(withConsent(prepared));
         if (consent === false || waiting.length >= MAX_WAITING_EVENTS) {
           return { event: prepared, state: "dropped" };
         }
@@ -614,10 +620,12 @@ var JsonTagRuntime = (() => {
           throw new JsonTagConfigurationError("setConsent() expects an object, true or false");
         }
         consent = typeof value === "boolean" ? value : JSON.parse(JSON.stringify(value));
-        if (consent === false) waiting = [];
-        else if (waiting.length > 0 && !release) {
-          release = releaseWaiting().finally(() => {
-            release = void 0;
+        const decided = waiting;
+        waiting = [];
+        if (consent === false) return;
+        for (const event of decided.map(withConsent)) {
+          deliverInLine(event).catch((error) => {
+            options.on_error?.(error, { attempt: 1, events: [event] });
           });
         }
       }

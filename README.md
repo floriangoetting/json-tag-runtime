@@ -198,7 +198,8 @@ jsonTag.setConsent(false); // discards waiting and later events
 - Waiting events keep the time and page data of the moment they happened.
 - They are kept in memory only and are lost when the page closes. At most 100 events wait,
   later ones are dropped.
-- Call `setConsent()` again when the visitor changes the choice. It applies to all later events.
+- Call `setConsent()` again when the visitor changes the choice. It applies to all later
+  events. Events that were already allowed are still sent, with the choice made for them.
 - The [IDs](#device-and-session-ids) have their own `identity.setConsent()`. Call it first, so
   that waiting events get IDs too.
 

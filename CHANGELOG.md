@@ -9,7 +9,8 @@ Events can now wait for the consent decision. You track them when they happen, a
 **New**
 - `wait_for_consent: true` keeps events in memory until you call `jsonTag.setConsent()`. Nothing is sent or stored before that.
 - `setConsent({ analytics: true })` sends the waiting events and adds the choices to every event as `consent`. `setConsent(false)` discards them.
-- Waiting events keep their original time and page data. They are sent one after another, so that JSON Client assigns the same ID to all of them.
+- Waiting events keep their original time and page data. They are sent one after another, so that JSON Client assigns the same ID to all of them. Events tracked in the meantime queue up behind them.
+- A later `setConsent()` only applies to later events. Events that were already allowed are still sent, with the choice made for them.
 
 Without the new option nothing changes.
 

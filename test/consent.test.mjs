@@ -92,14 +92,66 @@ test('waiting events are sent one after another and in order', async () => {
   assert.deepEqual(order, ['one', 'two', 'three']);
 });
 
-test('withdrawal stops events that are still waiting during the release', async () => {
-  const { jsonTag, sent } = setup();
+test('a later decision does not change events that were already allowed', async () => {
+  for (const batch of [undefined, { enabled: true, delay: 5 }]) {
+    for (const later of [false, { matomo: false }]) {
+      const { jsonTag, sent } = setup({ ...(batch ? { batch } : {}) });
+      await jsonTag.send({ event: { name: 'one' } });
+      await jsonTag.send({ event: { name: 'two' } });
+      jsonTag.setConsent({ matomo: true });
+      const three = jsonTag.send({ event: { name: 'three' } });
+      jsonTag.setConsent(later);
+      const four = jsonTag.send({ event: { name: 'four' } });
+      await Promise.all([three, four]);
+      await jsonTag.flush();
+      assert.deepEqual(
+        sent.flat().map((event) => [event.event_name, event.consent.matomo]),
+        [['one', true], ['two', true], ['three', true], ...(later ? [['four', false]] : [])],
+      );
+      assert.equal(jsonTag.pending(), 0);
+    }
+  }
+});
+
+test('events sent during the release queue up with their own time and result', async () => {
+  const order = [];
+  let active = 0;
+  const { jsonTag, advance } = setup({
+    transport: async (event) => {
+      active += 1;
+      assert.equal(active, 1);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      order.push([event.event_name, event.event.occurred_at]);
+      active -= 1;
+    },
+  });
   await jsonTag.send({ event: { name: 'one' } });
   await jsonTag.send({ event: { name: 'two' } });
   jsonTag.setConsent(true);
-  jsonTag.setConsent(false);
+  advance(1000);
+  const three = jsonTag.send({ event: { name: 'three' } });
+  assert.equal(jsonTag.pending(), 3);
+  advance(1000);
+  assert.equal((await three).state, 'sent');
+  assert.deepEqual(order, [
+    ['one', '2026-12-31T12:00:00.000Z'],
+    ['two', '2026-12-31T12:00:00.000Z'],
+    ['three', '2026-12-31T12:00:01.000Z'],
+  ]);
+});
+
+test('an event that fails during the release is reported and does not stop the others', async () => {
+  const errors = [];
+  const { jsonTag, sent } = setup({
+    identity: { enrich(input) { if (input.event.name === 'one') throw new Error('broken'); return input; } },
+    on_error: (error, { events }) => errors.push([error.message, events[0].event.name]),
+  });
+  await jsonTag.send({ event: { name: 'one' } });
+  await jsonTag.send({ event: { name: 'two' } });
+  jsonTag.setConsent(true);
   await jsonTag.flush();
-  assert.deepEqual(sent.map((event) => event.event_name), ['one']);
+  assert.deepEqual(errors, [['broken', 'one']]);
+  assert.deepEqual(sent.map((event) => event.event_name), ['two']);
 });
 
 test('with batching, waiting events go into one request', async () => {

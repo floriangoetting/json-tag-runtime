@@ -53,7 +53,8 @@ export type BrowserConsent = Record<string, unknown>;
 export interface BrowserJsonTag extends JsonTag {
   /**
    * An object allows sending and is added to every event as `consent`, `true` allows sending
-   * without adding a field. `false` discards waiting and later events.
+   * without adding a field. `false` discards waiting and later events,
+   * but not events that were already allowed.
    */
   setConsent(consent: BrowserConsent | boolean): void;
 }
@@ -137,19 +138,25 @@ export function createJsonTag(options: BrowserJsonTagOptions = {}): BrowserJsonT
   // undefined: no decision yet
   let consent: BrowserConsent | boolean | undefined = options.wait_for_consent === true ? undefined : true;
   let waiting: ProducerEvent[] = [];
-  let release: Promise<void> | undefined;
-  const withConsent = (input: ProducerEventInput): ProducerEventInput =>
+  const withConsent = <T extends ProducerEventInput>(input: T): T =>
     typeof consent === 'object' ? { consent, ...input } : input;
-  const releaseWaiting = async () => {
-    // One after another: JSON Client assigns the IDs with its first response. Parallel requests
-    // of a new visitor would get different ones.
-    for (let event = waiting.shift(); event; event = waiting.shift()) {
-      try {
-        await deliver(withConsent(event));
-      } catch (error) {
-        options.on_error?.(error, { attempt: 1, events: [event] });
-      }
-    }
+
+  // Set while released events are being sent. Ends with the last event in line.
+  let release: Promise<void> | undefined;
+  let inLine = 0;
+  // One after another: JSON Client assigns the IDs with its first response. Parallel requests
+  // of a new visitor would get different ones.
+  const deliverInLine = (event: ProducerEvent): Promise<SendResult> => {
+    inLine += 1;
+    const result = (release ?? Promise.resolve()).then(() => {
+      inLine -= 1;
+      return deliver(event);
+    });
+    const done: Promise<void> = result.then(() => undefined, () => undefined).then(() => {
+      if (release === done) release = undefined;
+    });
+    release = done;
+    return result;
   };
 
   return {
@@ -158,18 +165,20 @@ export function createJsonTag(options: BrowserJsonTagOptions = {}): BrowserJsonT
       await Promise.allSettled([...enriching]);
       return core.flush();
     },
-    pending: () => core.pending() + enriching.size + waiting.length,
+    pending: () => core.pending() + enriching.size + waiting.length + inLine,
     async send(input: ProducerEventInput) {
       let event = input;
       if (options.browser_context === true) event = withBrowserContext(event);
       if (options.common_event_data === true) event = withCommonEventData(event);
-      if (consent !== undefined && consent !== false) return deliver(withConsent(event));
+      const allowed = consent !== undefined && consent !== false;
+      if (allowed && !release) return deliver(withConsent(event));
 
       // Sets the ID and time now, not when the event is sent.
       const prepared = prepareEvent(event, {
         ...coreOptions,
         clean_payload: options.clean_payload ?? true,
       });
+      if (allowed) return deliverInLine(withConsent(prepared));
       if (consent === false || waiting.length >= MAX_WAITING_EVENTS) {
         return { event: prepared, state: 'dropped' };
       }
@@ -182,9 +191,14 @@ export function createJsonTag(options: BrowserJsonTagOptions = {}): BrowserJsonT
       }
       // A copy, because consent managers may change their object before the visitor saves the choice.
       consent = typeof value === 'boolean' ? value : JSON.parse(JSON.stringify(value)) as BrowserConsent;
-      if (consent === false) waiting = [];
-      else if (waiting.length > 0 && !release) {
-        release = releaseWaiting().finally(() => { release = undefined; });
+      const decided = waiting;
+      waiting = [];
+      if (consent === false) return;
+      // The decision is final for these events. A later one only applies to later events.
+      for (const event of decided.map(withConsent)) {
+        deliverInLine(event).catch((error) => {
+          options.on_error?.(error, { attempt: 1, events: [event] });
+        });
       }
     },
   };
