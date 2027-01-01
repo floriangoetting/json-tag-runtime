@@ -436,6 +436,7 @@ var JsonTagRuntime = (() => {
   }
 
   // src/browser/transport.ts
+  var BROWSER_TRANSPORTS = ["fetch", "fetchKeepalive", "sendBeacon"];
   function responseResult(status, response) {
     return {
       accepted: status >= 200 && status < 300,
@@ -465,6 +466,7 @@ var JsonTagRuntime = (() => {
   }
   function createBrowserHttpTransport(options) {
     const sendMethod = options.transport ?? "fetch";
+    const hasHeaders = Object.keys(options.headers ?? {}).length > 0;
     const fetchImplementation = options.fetch ?? globalThis.fetch;
     return {
       async send(payload) {
@@ -473,7 +475,7 @@ var JsonTagRuntime = (() => {
         const useBase64 = options.compression === true && options.base64_fallback === true && !useGzip;
         const endpoint = useBase64 ? `${options.endpoint}/ba` : options.endpoint;
         const encoded = useBase64 ? base64EncodeUtf8(json) : json;
-        if (sendMethod === "sendBeacon" && typeof navigator !== "undefined" && typeof navigator.sendBeacon === "function") {
+        if (sendMethod === "sendBeacon" && !hasHeaders && typeof navigator !== "undefined" && typeof navigator.sendBeacon === "function") {
           const accepted = navigator.sendBeacon(
             endpoint,
             useBase64 ? encoded : new Blob([json], { type: "application/json" })
@@ -551,26 +553,43 @@ var JsonTagRuntime = (() => {
       id_factory: options.id_factory ?? browserId,
       now,
       origin: "frontend",
-      transport: resolveTransport(options)
+      ...options.clean_payload === void 0 ? {} : { clean_payload: options.clean_payload },
+      ...options.on_error === void 0 ? {} : { on_error: options.on_error },
+      ...options.retry === void 0 ? {} : { retry: options.retry }
     };
     const core = createJsonTagCore({
       ...coreOptions,
       ...options.batch === void 0 ? {} : { batch: options.batch },
-      ...options.clean_payload === void 0 ? {} : { clean_payload: options.clean_payload },
-      ...options.on_error === void 0 ? {} : { on_error: options.on_error },
-      ...options.retry === void 0 ? {} : { retry: options.retry }
+      transport: resolveTransport(options)
     });
+    const unbatched = /* @__PURE__ */ new Map();
+    const coreFor = (transport) => {
+      if (transport === void 0) return core;
+      if (!BROWSER_TRANSPORTS.includes(transport)) {
+        throw new JsonTagConfigurationError(`transport of an event must be one of: ${BROWSER_TRANSPORTS.join(", ")}`);
+      }
+      if (options.transport !== void 0 && typeof options.transport !== "string") {
+        throw new JsonTagConfigurationError("An event cannot choose a transport when createJsonTag() uses your own");
+      }
+      if (transport === "fetch" && (options.transport ?? "fetch") === "fetch") return core;
+      let target = unbatched.get(transport);
+      if (!target) {
+        target = createJsonTagCore({ ...coreOptions, transport: resolveTransport({ ...options, transport }) });
+        unbatched.set(transport, target);
+      }
+      return target;
+    };
     const enriching = /* @__PURE__ */ new Set();
-    const deliver = async (input) => {
+    const deliver = async (input, target = core) => {
       const enriched = identity ? identity.enrich(input, now) : input;
-      if (!(enriched instanceof Promise)) return core.send(enriched);
+      if (!(enriched instanceof Promise)) return target.send(enriched);
       const prepared = enriched.then((value) => {
         enriching.delete(prepared);
         return value;
       });
       enriching.add(prepared);
       try {
-        return await core.send(await prepared);
+        return await target.send(await prepared);
       } finally {
         enriching.delete(prepared);
       }
@@ -580,11 +599,11 @@ var JsonTagRuntime = (() => {
     const withConsent = (input) => typeof consent === "object" ? { consent, ...input } : input;
     let release;
     let inLine = 0;
-    const deliverInLine = (event) => {
+    const deliverInLine = (event, target = core) => {
       inLine += 1;
       const result = (release ?? Promise.resolve()).then(() => {
         inLine -= 1;
-        return deliver(event);
+        return deliver(event, target);
       });
       const done = result.then(() => void 0, () => void 0).then(() => {
         if (release === done) release = void 0;
@@ -599,17 +618,18 @@ var JsonTagRuntime = (() => {
         return core.flush();
       },
       pending: () => core.pending() + enriching.size + waiting.length + inLine,
-      async send(input) {
+      async send(input, sendOptions = {}) {
+        const target = coreFor(sendOptions.transport);
         let event = input;
         if (options.browser_context === true) event = withBrowserContext(event);
         if (options.common_event_data === true) event = withCommonEventData(event);
         const allowed = consent !== void 0 && consent !== false;
-        if (allowed && !release) return deliver(withConsent(event));
+        if (allowed && !release) return deliver(withConsent(event), target);
         const prepared = prepareEvent(event, {
           ...coreOptions,
           clean_payload: options.clean_payload ?? true
         });
-        if (allowed) return deliverInLine(withConsent(prepared));
+        if (allowed) return deliverInLine(withConsent(prepared), target);
         if (consent === false || waiting.length >= MAX_WAITING_EVENTS) {
           return { event: prepared, state: "dropped" };
         }

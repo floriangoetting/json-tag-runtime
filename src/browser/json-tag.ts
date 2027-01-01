@@ -16,6 +16,7 @@ import type { BrowserIdentity } from './identity.js';
 import { withBrowserContext, withCommonEventData } from './context.js';
 import { withEventId, withJsonClientFormat } from './json-client.js';
 import {
+  BROWSER_TRANSPORTS,
   createBrowserHttpTransport,
   type BrowserHttpTransportOptions,
   type BrowserTransportName,
@@ -42,6 +43,7 @@ export interface BrowserJsonTagOptions extends Omit<
   now?: () => Date;
   on_error?: (error: unknown, context: JsonTagErrorContext) => void;
   retry?: RetryOptions;
+  /** Default for all events. A single event can use another one, see `BrowserSendOptions`. */
   transport?: BrowserTransportName | JsonTagTransport | JsonTagTransportFunction;
   /** Keeps events in memory until the first `setConsent()`. Default: false. */
   wait_for_consent?: boolean;
@@ -50,7 +52,16 @@ export interface BrowserJsonTagOptions extends Omit<
 /** Consent choices, for example `{ analytics: true, marketing: false }`. */
 export type BrowserConsent = Record<string, unknown>;
 
+export interface BrowserSendOptions {
+  /**
+   * Transport for this event only. `sendBeacon` and `fetchKeepalive` also arrive when the page
+   * closes, so they skip the batch and are sent immediately.
+   */
+  transport?: BrowserTransportName;
+}
+
 export interface BrowserJsonTag extends JsonTag {
+  send(input: ProducerEventInput, options?: BrowserSendOptions): Promise<SendResult>;
   /**
    * An object allows sending and is added to every event as `consent`, `true` allows sending
    * without adding a field. `false` discards waiting and later events,
@@ -114,24 +125,43 @@ export function createJsonTag(options: BrowserJsonTagOptions = {}): BrowserJsonT
     id_factory: options.id_factory ?? browserId,
     now,
     origin: 'frontend',
-    transport: resolveTransport(options),
+    ...(options.clean_payload === undefined ? {} : { clean_payload: options.clean_payload }),
+    ...(options.on_error === undefined ? {} : { on_error: options.on_error }),
+    ...(options.retry === undefined ? {} : { retry: options.retry }),
   };
   const core = createJsonTagCore({
     ...coreOptions,
     ...(options.batch === undefined ? {} : { batch: options.batch }),
-    ...(options.clean_payload === undefined ? {} : { clean_payload: options.clean_payload }),
-    ...(options.on_error === undefined ? {} : { on_error: options.on_error }),
-    ...(options.retry === undefined ? {} : { retry: options.retry }),
+    transport: resolveTransport(options),
   });
 
+  // Events with their own transport are sent without a batch.
+  const unbatched = new Map<BrowserTransportName, JsonTag>();
+  const coreFor = (transport: BrowserTransportName | undefined): JsonTag => {
+    if (transport === undefined) return core;
+    if (!BROWSER_TRANSPORTS.includes(transport)) {
+      throw new JsonTagConfigurationError(`transport of an event must be one of: ${BROWSER_TRANSPORTS.join(', ')}`);
+    }
+    if (options.transport !== undefined && typeof options.transport !== 'string') {
+      throw new JsonTagConfigurationError('An event cannot choose a transport when createJsonTag() uses your own');
+    }
+    if (transport === 'fetch' && (options.transport ?? 'fetch') === 'fetch') return core;
+    let target = unbatched.get(transport);
+    if (!target) {
+      target = createJsonTagCore({ ...coreOptions, transport: resolveTransport({ ...options, transport }) });
+      unbatched.set(transport, target);
+    }
+    return target;
+  };
+
   const enriching = new Set<Promise<unknown>>();
-  const deliver = async (input: ProducerEventInput): Promise<SendResult> => {
+  const deliver = async (input: ProducerEventInput, target = core): Promise<SendResult> => {
     const enriched = identity ? identity.enrich(input, now) : input;
-    if (!(enriched instanceof Promise)) return core.send(enriched);
+    if (!(enriched instanceof Promise)) return target.send(enriched);
     // flush() must wait for Web Lock work before draining the batch queue.
     const prepared = enriched.then((value) => { enriching.delete(prepared); return value; });
     enriching.add(prepared);
-    try { return await core.send(await prepared); }
+    try { return await target.send(await prepared); }
     finally { enriching.delete(prepared); }
   };
 
@@ -146,11 +176,11 @@ export function createJsonTag(options: BrowserJsonTagOptions = {}): BrowserJsonT
   let inLine = 0;
   // One after another: JSON Client assigns the IDs with its first response. Parallel requests
   // of a new visitor would get different ones.
-  const deliverInLine = (event: ProducerEvent): Promise<SendResult> => {
+  const deliverInLine = (event: ProducerEvent, target = core): Promise<SendResult> => {
     inLine += 1;
     const result = (release ?? Promise.resolve()).then(() => {
       inLine -= 1;
-      return deliver(event);
+      return deliver(event, target);
     });
     const done: Promise<void> = result.then(() => undefined, () => undefined).then(() => {
       if (release === done) release = undefined;
@@ -166,22 +196,24 @@ export function createJsonTag(options: BrowserJsonTagOptions = {}): BrowserJsonT
       return core.flush();
     },
     pending: () => core.pending() + enriching.size + waiting.length + inLine,
-    async send(input: ProducerEventInput) {
+    async send(input: ProducerEventInput, sendOptions: BrowserSendOptions = {}) {
+      const target = coreFor(sendOptions.transport);
       let event = input;
       if (options.browser_context === true) event = withBrowserContext(event);
       if (options.common_event_data === true) event = withCommonEventData(event);
       const allowed = consent !== undefined && consent !== false;
-      if (allowed && !release) return deliver(withConsent(event));
+      if (allowed && !release) return deliver(withConsent(event), target);
 
       // Sets the ID and time now, not when the event is sent.
       const prepared = prepareEvent(event, {
         ...coreOptions,
         clean_payload: options.clean_payload ?? true,
       });
-      if (allowed) return deliverInLine(withConsent(prepared));
+      if (allowed) return deliverInLine(withConsent(prepared), target);
       if (consent === false || waiting.length >= MAX_WAITING_EVENTS) {
         return { event: prepared, state: 'dropped' };
       }
+      // Released with the default transport: the page is still open then, and the order is kept.
       waiting.push(prepared);
       return { event: prepared, state: 'waiting' };
     },

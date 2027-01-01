@@ -2,6 +2,20 @@
 
 The section of a version becomes the text of its GitHub release.
 
+## 0.7.0
+
+You can now choose the transport for each event. One instance is enough, even if some events must arrive while the page closes.
+
+**New**
+- `jsonTag.send(event, { transport: 'sendBeacon' })` sends a single event with `sendBeacon`, `fetchKeepalive` or `fetch`. With `sendBeacon` and `fetchKeepalive` it skips the batch and is sent immediately. The `transport` option of `createJsonTag()` stays the default for all other events.
+
+**Changed**
+- `sendBeacon` cannot send `headers`. If you set some, `fetchKeepalive` is now used instead. Until now the headers were left out. For an endpoint on another origin, CORS has to allow these headers.
+
+If you created a second instance only for another transport, you can remove it. Events then also share one consent queue and keep their order.
+
+See [Transport per event](https://github.com/floriangoetting/json-tag-runtime/blob/v0.7.0/README.md#transport-per-event) for the details.
+
 ## 0.6.0
 
 Events can now wait for the consent decision. You track them when they happen, and the library sends them as soon as your consent manager reports a choice.
