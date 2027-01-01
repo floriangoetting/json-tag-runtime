@@ -126,9 +126,9 @@ readable text.
 
 ### Debug in the preview mode
 
-The preview of server-side GTM normally finds your events through a cookie. That does not
-work in a private window, in another browser or in an app. There, send the token that the
-preview shows under "Send requests manually" as a header:
+The preview mode of server-side GTM normally recognizes your events by a cookie. This does
+not work in a private window, in another browser or in an app. In these cases, copy the token
+from "Send requests manually" in the preview and send it as a header:
 
 ```js
 // In the browser console: localStorage.gtm_preview = '<token>', then reload the page
