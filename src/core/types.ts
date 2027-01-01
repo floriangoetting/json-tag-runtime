@@ -82,7 +82,8 @@ export interface JsonTagCoreOptions {
 
 export interface SendResult {
   event: ProducerEvent;
-  state: 'queued' | 'sent';
+  /** `waiting` and `dropped` only occur with the consent options of the browser build. */
+  state: 'dropped' | 'queued' | 'sent' | 'waiting';
   transport?: TransportResult;
 }
 

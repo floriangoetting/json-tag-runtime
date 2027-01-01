@@ -506,6 +506,7 @@ var JsonTagRuntime = (() => {
   }
 
   // src/browser/json-tag.ts
+  var MAX_WAITING_EVENTS = 100;
   function browserId() {
     if (typeof globalThis.crypto?.randomUUID !== "function") {
       throw new Error("crypto.randomUUID() is required; configure id_factory for older browsers");
@@ -559,30 +560,73 @@ var JsonTagRuntime = (() => {
       ...options.retry === void 0 ? {} : { retry: options.retry }
     });
     const enriching = /* @__PURE__ */ new Set();
-    const sendEnriched = (input) => {
-      let event = input;
-      if (options.browser_context === true) event = withBrowserContext(event);
-      if (options.common_event_data === true) event = withCommonEventData(event);
-      return core.send(event);
+    const deliver = async (input) => {
+      const enriched = identity ? identity.enrich(input, now) : input;
+      if (!(enriched instanceof Promise)) return core.send(enriched);
+      const prepared = enriched.then((value) => {
+        enriching.delete(prepared);
+        return value;
+      });
+      enriching.add(prepared);
+      try {
+        return await core.send(await prepared);
+      } finally {
+        enriching.delete(prepared);
+      }
+    };
+    let consent = options.wait_for_consent === true ? void 0 : true;
+    let waiting = [];
+    const withConsent = (input) => typeof consent === "object" ? { consent, ...input } : input;
+    let release;
+    let inLine = 0;
+    const deliverInLine = (event) => {
+      inLine += 1;
+      const result = (release ?? Promise.resolve()).then(() => {
+        inLine -= 1;
+        return deliver(event);
+      });
+      const done = result.then(() => void 0, () => void 0).then(() => {
+        if (release === done) release = void 0;
+      });
+      release = done;
+      return result;
     };
     return {
       async flush() {
+        await release;
         await Promise.allSettled([...enriching]);
         return core.flush();
       },
-      pending: () => core.pending() + enriching.size,
+      pending: () => core.pending() + enriching.size + waiting.length + inLine,
       async send(input) {
-        const enriched = identity ? identity.enrich(input, now) : input;
-        if (!(enriched instanceof Promise)) return sendEnriched(enriched);
-        const prepared = enriched.then((value) => {
-          enriching.delete(prepared);
-          return value;
+        let event = input;
+        if (options.browser_context === true) event = withBrowserContext(event);
+        if (options.common_event_data === true) event = withCommonEventData(event);
+        const allowed = consent !== void 0 && consent !== false;
+        if (allowed && !release) return deliver(withConsent(event));
+        const prepared = prepareEvent(event, {
+          ...coreOptions,
+          clean_payload: options.clean_payload ?? true
         });
-        enriching.add(prepared);
-        try {
-          return await sendEnriched(await prepared);
-        } finally {
-          enriching.delete(prepared);
+        if (allowed) return deliverInLine(withConsent(prepared));
+        if (consent === false || waiting.length >= MAX_WAITING_EVENTS) {
+          return { event: prepared, state: "dropped" };
+        }
+        waiting.push(prepared);
+        return { event: prepared, state: "waiting" };
+      },
+      setConsent(value) {
+        if (typeof value !== "boolean" && (!value || typeof value !== "object" || Array.isArray(value))) {
+          throw new JsonTagConfigurationError("setConsent() expects an object, true or false");
+        }
+        consent = typeof value === "boolean" ? value : JSON.parse(JSON.stringify(value));
+        const decided = waiting;
+        waiting = [];
+        if (consent === false) return;
+        for (const event of decided.map(withConsent)) {
+          deliverInLine(event).catch((error) => {
+            options.on_error?.(error, { attempt: 1, events: [event] });
+          });
         }
       }
     };

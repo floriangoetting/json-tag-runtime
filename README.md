@@ -2,8 +2,8 @@
 
 A small library that sends JSON tracking events from browsers and Node.js to any HTTP
 endpoint or to server-side Google Tag Manager. It handles event IDs, timestamps, page
-data, batching, retries and compression. Your event schema and consent decisions stay in
-your application.
+data, batching, retries and compression, and can hold events back until there is a consent
+decision. Your event schema and the decision itself stay in your application.
 
 **Sources** (where you add the library)
 
@@ -25,11 +25,11 @@ the [JSON Tag](https://github.com/floriangoetting/json-tag) template instead.
 **In a website:** you only need one file and no build step. Load it from the jsDelivr CDN:
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/floriangoetting/json-tag-runtime@v0.5.0/cdn/browser.iife.min.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/floriangoetting/json-tag-runtime@v0.6.0/cdn/browser.iife.min.js"></script>
 ```
 
 Or host it yourself, which avoids a request to a third party:
-[download the file](https://cdn.jsdelivr.net/gh/floriangoetting/json-tag-runtime@v0.5.0/cdn/browser.iife.min.js),
+[download the file](https://cdn.jsdelivr.net/gh/floriangoetting/json-tag-runtime@v0.6.0/cdn/browser.iife.min.js),
 put it next to your other scripts and change the `src`. Always use an exact version.
 
 **In a project with a bundler (Vite, webpack …) or in Node.js:** install the package from npm:
@@ -68,6 +68,7 @@ const jsonTag = JsonTagRuntime.createJsonTag({
   browser_context: false,    // true: add the objects page and context
   common_event_data: false,  // true: add page_location, page_referrer … for server-side GTM tags
   batch: { enabled: false }, // true: send events that follow each other in one request
+  wait_for_consent: false,   // true: hold events back until setConsent()
   transport: 'fetch',        // or 'fetchKeepalive', 'sendBeacon', your own function
 });
 ```
@@ -123,6 +124,26 @@ readable text.
   send `client_id` and `session_id`.
 - If JSON Client checks a consent path for its cookies, send that field with every event.
 
+### Debug in the preview mode
+
+The preview mode of server-side GTM normally recognizes your events by a cookie. This does
+not work in a private window, in another browser or in an app. In these cases, copy the token
+from "Send requests manually" in the preview and send it as a header:
+
+```js
+// In the browser console: localStorage.gtm_preview = '<token>', then reload the page
+const previewToken = localStorage.getItem('gtm_preview');
+
+const jsonTag = JsonTagRuntime.createJsonTag({
+  endpoint: '/sst/measure',
+  format: 'json_client',
+  ...(previewToken && { headers: { 'X-Gtm-Server-Preview': previewToken } }),
+});
+```
+
+- `sendBeacon` cannot send headers. Use `fetchKeepalive` instead while the token is set.
+- Remove the token when you are done. With an invalid one, events can get lost.
+
 ## What is sent
 
 The browser build adds these fields to every event. Empty values are removed.
@@ -167,12 +188,42 @@ yourself.
 | `browser_context` | `false` | Adds `page` and `context`, see [Page data](#page-data) |
 | `common_event_data` | `false` | Adds flat fields such as `page_location`, see [Page data](#page-data) |
 | `clean_payload` | `true` | Removes empty values |
+| `wait_for_consent` | `false` | Holds events back until `setConsent()`, see [Wait for consent](#wait-for-consent) |
 | `identity` | none | See [Device and session IDs](#device-and-session-ids) |
 | `on_error` | none | Called when an event could not be sent |
 
 A batch is sent as a JSON array, a single event as an object. `flush()` sends waiting
 events immediately. Only network errors and the status codes 408, 429 and 5xx are retried.
 Events are kept in memory and are lost when the page closes.
+
+## Wait for consent
+
+With `wait_for_consent: true` you can track events right away. They are only sent once your
+consent manager reports a decision:
+
+```js
+const jsonTag = JsonTagRuntime.createJsonTag({ endpoint: '/api/events', wait_for_consent: true });
+
+jsonTag.send({ event: { name: 'page_view' } }); // waits
+
+// Connect this to your consent manager:
+jsonTag.setConsent({ analytics: true, marketing: false }); // sends waiting and later events
+jsonTag.setConsent(false); // discards waiting and later events
+```
+
+- An object is added to every event as `consent`, so that your server can decide what to do
+  with it. `setConsent(true)` sends events without this field.
+- The object only passes the choices on: events are also sent if all of them are `false`.
+  Use `setConsent(false)` if nothing may be sent.
+- Waiting events keep the time and page data of the moment they happened.
+- They are kept in memory only and are lost when the page closes. At most 100 events wait,
+  later ones are dropped.
+- Call `setConsent()` again when the visitor changes the choice. It applies to all later
+  events. Events that were already allowed are still sent, with the choice made for them.
+- The [IDs](#device-and-session-ids) have their own `identity.setConsent()`. Call it first, so
+  that waiting events get IDs too.
+
+`send()` returns the `state` `waiting` or `dropped` for events that were not sent.
 
 ## Device and session IDs
 
