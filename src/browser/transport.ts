@@ -5,7 +5,8 @@ import type {
 } from '../core/index.js';
 import { base64EncodeUtf8, isCompressionStreamSafe } from './encoding.js';
 
-export type BrowserTransportName = 'fetch' | 'fetchKeepalive' | 'sendBeacon';
+export const BROWSER_TRANSPORTS = ['fetch', 'fetchKeepalive', 'sendBeacon'] as const;
+export type BrowserTransportName = typeof BROWSER_TRANSPORTS[number];
 
 export interface BrowserHttpTransportOptions {
   /**
@@ -17,6 +18,7 @@ export interface BrowserHttpTransportOptions {
   credentials?: RequestCredentials;
   endpoint: string;
   fetch?: typeof globalThis.fetch;
+  /** sendBeacon cannot send headers, with headers it is replaced by fetchKeepalive. */
   headers?: Record<string, string>;
   transport?: BrowserTransportName;
 }
@@ -59,6 +61,7 @@ export function createBrowserHttpTransport(
   options: BrowserHttpTransportOptions,
 ): JsonTagTransport {
   const sendMethod = options.transport ?? 'fetch';
+  const hasHeaders = Object.keys(options.headers ?? {}).length > 0;
   const fetchImplementation = options.fetch ?? globalThis.fetch;
 
   return {
@@ -75,6 +78,7 @@ export function createBrowserHttpTransport(
 
       if (
         sendMethod === 'sendBeacon'
+        && !hasHeaders
         && typeof navigator !== 'undefined'
         && typeof navigator.sendBeacon === 'function'
       ) {

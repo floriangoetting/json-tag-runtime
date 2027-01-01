@@ -25,11 +25,11 @@ the [JSON Tag](https://github.com/floriangoetting/json-tag) template instead.
 **In a website:** you only need one file and no build step. Load it from the jsDelivr CDN:
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/floriangoetting/json-tag-runtime@v0.6.0/cdn/browser.iife.min.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/floriangoetting/json-tag-runtime@v0.7.0/cdn/browser.iife.min.js"></script>
 ```
 
 Or host it yourself, which avoids a request to a third party:
-[download the file](https://cdn.jsdelivr.net/gh/floriangoetting/json-tag-runtime@v0.6.0/cdn/browser.iife.min.js),
+[download the file](https://cdn.jsdelivr.net/gh/floriangoetting/json-tag-runtime@v0.7.0/cdn/browser.iife.min.js),
 put it next to your other scripts and change the `src`. Always use an exact version.
 
 **In a project with a bundler (Vite, webpack …) or in Node.js:** install the package from npm:
@@ -69,7 +69,7 @@ const jsonTag = JsonTagRuntime.createJsonTag({
   common_event_data: false,  // true: add page_location, page_referrer … for server-side GTM tags
   batch: { enabled: false }, // true: send events that follow each other in one request
   wait_for_consent: false,   // true: hold events back until setConsent()
-  transport: 'fetch',        // or 'fetchKeepalive', 'sendBeacon', your own function
+  transport: 'fetch',        // or 'fetchKeepalive', 'sendBeacon', your own function; also per event
 });
 ```
 
@@ -141,8 +141,7 @@ const jsonTag = JsonTagRuntime.createJsonTag({
 });
 ```
 
-- `sendBeacon` cannot send headers. Use `fetchKeepalive` instead while the token is set.
-- Remove the token when you are done. With an invalid one, events can get lost.
+Remove the token when you are done. With an invalid one, events can get lost.
 
 ## What is sent
 
@@ -179,9 +178,9 @@ yourself.
 |---|---|---|
 | `endpoint` | `/api/client-events` | URL that receives the events |
 | `format` | `default` | `json_client` for JSON Client |
-| `transport` | `fetch` | `fetch`, `fetchKeepalive`, `sendBeacon` or your own function |
+| `transport` | `fetch` | `fetch`, `fetchKeepalive`, `sendBeacon` or your own function. Can also be set [per event](#transport-per-event). |
 | `compression` | `false` | `true` compresses events with gzip, only with `fetch` and not in Safari. Otherwise they are sent as plain JSON, or as base64 with [`json_client`](#send-to-json-client-server-side-gtm). |
-| `headers` | none | Additional request headers, not sent with `sendBeacon` |
+| `headers` | none | Additional request headers. `sendBeacon` cannot send them, so `fetchKeepalive` is used instead. |
 | `credentials` | `include` | Credentials mode of `fetch` |
 | `batch` | off | `{ enabled, delay: 150, max_size: 20 }` |
 | `retry` | 3 attempts | `{ max_attempts: 3, delay: 250, backoff_factor: 2, max_delay: 5000 }` |
@@ -195,6 +194,21 @@ yourself.
 A batch is sent as a JSON array, a single event as an object. `flush()` sends waiting
 events immediately. Only network errors and the status codes 408, 429 and 5xx are retried.
 Events are kept in memory and are lost when the page closes.
+
+## Transport per event
+
+A click on a link can close the page before a normal request is finished. Send such an event
+with `sendBeacon`, or with `fetchKeepalive` if you need the response:
+
+```js
+jsonTag.send({ event: { name: 'button_clicked' } }, { transport: 'sendBeacon' });
+```
+
+- The event skips the batch and is sent immediately. All other events keep the `transport`
+  from `createJsonTag()`.
+- If the event [waits for consent](#wait-for-consent), it is later sent together with the other
+  waiting events and the default transport. The page is still open then.
+- This is not possible if `createJsonTag()` uses your own function as `transport`.
 
 ## Wait for consent
 
