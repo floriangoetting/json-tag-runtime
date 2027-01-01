@@ -124,6 +124,26 @@ readable text.
   send `client_id` and `session_id`.
 - If JSON Client checks a consent path for its cookies, send that field with every event.
 
+### Debug in the preview mode
+
+The preview of server-side GTM normally finds your events through a cookie. That does not
+work in a private window, in another browser or in an app. There, send the token that the
+preview shows under "Send requests manually" as a header:
+
+```js
+// In the browser console: localStorage.gtm_preview = '<token>', then reload the page
+const previewToken = localStorage.getItem('gtm_preview');
+
+const jsonTag = JsonTagRuntime.createJsonTag({
+  endpoint: '/sst/measure',
+  format: 'json_client',
+  ...(previewToken && { headers: { 'X-Gtm-Server-Preview': previewToken } }),
+});
+```
+
+- `sendBeacon` cannot send headers. Use `fetchKeepalive` instead while the token is set.
+- Remove the token when you are done. With an invalid one, events can get lost.
+
 ## What is sent
 
 The browser build adds these fields to every event. Empty values are removed.
